@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/navigation.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/when_sheet.dart';
 import '../../data/entry_builder.dart';
 import '../../data/tmdb/tmdb_client.dart';
 import '../../data/tmdb/tmdb_models.dart';
@@ -133,20 +134,13 @@ class _TitlePageState extends ConsumerState<TitlePage> {
   Future<void> _pickWhen(LibraryEntry entry) async {
     final profile =
         ref.read(appSettingsProvider).value?.profile ?? const UserProfile();
-    final result = await showModalBottomSheet<_WhenResult>(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => _WhenSheet(entry: entry, profile: profile),
+    final result = await showWhenPicker(
+      context,
+      entry: entry,
+      profile: profile,
     );
     if (result == null || !mounted) return;
-    final updated = result.clear
-        ? entry.copyWith(clearWatchDate: true)
-        : entry.copyWith(
-            watchYear: result.year,
-            watchAge: result.age,
-            clearWatchDate: false,
-          );
-    await _updateEntry(updated);
+    await _updateEntry(applyWhenResult(entry, result));
   }
 
   Future<void> _editNotes(LibraryEntry entry) async {
@@ -654,7 +648,7 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                         _MemoryRow(
                           icon: Icons.event_rounded,
                           label: 'When you watched it',
-                          subtitle: _whenLabel(entry, settings.profile),
+                          subtitle: watchWhenLabel(entry, settings.profile),
                           trailing: TextButton(
                             onPressed: () => _pickWhen(entry),
                             child: Text(
@@ -970,19 +964,6 @@ class _TitlePageState extends ConsumerState<TitlePage> {
     if (count <= 0) return '';
     return count == 1 ? '1 season' : '$count seasons';
   }
-}
-
-String _whenLabel(LibraryEntry entry, UserProfile profile) {
-  final year = entry.watchYear;
-  final age =
-      entry.watchAge ??
-      (year != null && profile.birthYear != null
-          ? year - profile.birthYear!
-          : null);
-  if (year != null && age != null) return 'In $year · you were $age';
-  if (year != null) return 'In $year';
-  if (age != null) return 'When you were $age';
-  return 'No idea yet';
 }
 
 class _ScrimIconButton extends StatelessWidget {
@@ -1632,156 +1613,6 @@ class _CollectionBadge extends StatelessWidget {
         ],
       ),
       child: Icon(icon, size: 15, color: Colors.black87),
-    );
-  }
-}
-
-class _WhenResult {
-  const _WhenResult({this.year, this.age, this.clear = false});
-
-  final int? year;
-  final int? age;
-  final bool clear;
-}
-
-class _WhenSheet extends StatefulWidget {
-  const _WhenSheet({required this.entry, required this.profile});
-
-  final LibraryEntry entry;
-  final UserProfile profile;
-
-  @override
-  State<_WhenSheet> createState() => _WhenSheetState();
-}
-
-class _WhenSheetState extends State<_WhenSheet> {
-  int? _year;
-  int? _age;
-
-  @override
-  void initState() {
-    super.initState();
-    _year = widget.entry.watchYear;
-    _age = widget.entry.watchAge;
-    if (_year == null && _age != null && widget.profile.birthYear != null) {
-      _year = widget.profile.birthYear! + _age!;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now().year;
-    final birthYear = widget.profile.birthYear;
-    final tokens = context.tokens;
-    final texts = context.texts;
-    final minYear = birthYear != null && birthYear < now ? birthYear : 1910;
-    final years = <int>[
-      for (var y = now; y >= minYear; y--) y,
-      if (_year != null && (_year! > now || _year! < minYear)) _year!,
-    ]..sort((a, b) => b.compareTo(a));
-    final maxAge = birthYear == null ? 0 : (now - birthYear).clamp(0, 120);
-    final ages = <int>[for (var a = 0; a <= maxAge; a++) a];
-
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.page,
-          AppSpacing.sm,
-          AppSpacing.page,
-          AppSpacing.page + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text('When did you watch it?', style: texts.titleLarge),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Pick a year, your age, or leave it as “no idea”.',
-              style: texts.bodySmall?.copyWith(color: tokens.muted),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: DropdownButtonFormField<int>(
-                    key: const Key('when-year'),
-                    initialValue: _year,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Year'),
-                    items: years
-                        .map(
-                          (year) => DropdownMenuItem<int>(
-                            value: year,
-                            child: Text('$year'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) {
-                      setState(() {
-                        _year = value;
-                        if (value != null && birthYear != null) {
-                          final computed = value - birthYear;
-                          _age = computed < 0 ? null : computed;
-                        }
-                      });
-                    },
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: DropdownButtonFormField<int>(
-                    key: const Key('when-age'),
-                    initialValue: _age != null && ages.contains(_age)
-                        ? _age
-                        : null,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'My age',
-                      helperText: birthYear == null
-                          ? 'Add birth year in Settings'
-                          : null,
-                    ),
-                    items: ages
-                        .map(
-                          (age) => DropdownMenuItem<int>(
-                            value: age,
-                            child: Text('$age'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: birthYear == null
-                        ? null
-                        : (value) {
-                            setState(() {
-                              _age = value;
-                              if (value != null) _year = birthYear + value;
-                            });
-                          },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Row(
-              children: <Widget>[
-                TextButton(
-                  onPressed: () =>
-                      Navigator.of(context).pop(const _WhenResult(clear: true)),
-                  child: const Text('No idea'),
-                ),
-                const Spacer(),
-                FilledButton(
-                  onPressed: () => Navigator.of(
-                    context,
-                  ).pop(_WhenResult(year: _year, age: _age)),
-                  child: const Text('Save'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

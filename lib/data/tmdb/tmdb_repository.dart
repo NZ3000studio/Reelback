@@ -298,6 +298,94 @@ class TmdbRepository {
     return results;
   }
 
+  /// Filmography credits for a person looked up by name.
+  ///
+  /// Used by the feed to find titles from directors and actors the user has
+  /// already watched. With [directorOnly] only directed titles are returned;
+  /// otherwise acting credits are returned. Results are cached for 180 days.
+  Future<List<TmdbTitle>> personCredits(
+    String name, {
+    bool directorOnly = false,
+    int limit = 16,
+    bool forceRefresh = false,
+  }) async {
+    final clean = name.trim();
+    if (clean.isEmpty) return const <TmdbTitle>[];
+    final raw = await _cachedJson(
+      'person:${directorOnly ? 'director' : 'cast'}:${clean.toLowerCase()}',
+      ttl: detailsTtl,
+      forceRefresh: forceRefresh,
+      fetch: () async {
+        final search = await client.getJson(
+          '/search/person',
+          query: <String, dynamic>{
+            'query': clean,
+            'include_adult': false,
+            'language': 'en-US',
+            'page': 1,
+          },
+        );
+        final results = search['results'];
+        int? personId;
+        String? matchedName;
+        if (results is List) {
+          for (final item in results.whereType<Map>()) {
+            final id = (item['id'] as num?)?.toInt();
+            final personName = item['name']?.toString() ?? '';
+            if (id == null || id <= 0) continue;
+            // Prefer the exact name match; otherwise take the most popular.
+            if (normalizeTitle(personName) == normalizeTitle(clean)) {
+              personId = id;
+              matchedName = personName;
+              break;
+            }
+            personId ??= id;
+            matchedName ??= personName;
+          }
+        }
+        if (personId == null) {
+          return <String, dynamic>{
+            'id': null,
+            'cast': <dynamic>[],
+            'crew': <dynamic>[],
+          };
+        }
+        final credits = await client.getJson(
+          '/person/$personId/combined_credits',
+          query: <String, dynamic>{'language': 'en-US'},
+        );
+        return <String, dynamic>{
+          'id': personId,
+          'name': matchedName ?? clean,
+          'cast': credits['cast'] ?? const <dynamic>[],
+          'crew': credits['crew'] ?? const <dynamic>[],
+        };
+      },
+    );
+    final rawList = raw[directorOnly ? 'crew' : 'cast'];
+    if (rawList is! List) return const <TmdbTitle>[];
+    final titles = <TmdbTitle>[];
+    final seen = <String>{};
+    for (final item in rawList.whereType<Map>()) {
+      final json = Map<String, dynamic>.from(item);
+      if (directorOnly && json['job']?.toString() != 'Director') continue;
+      final mediaTypeRaw = json['media_type']?.toString();
+      if (mediaTypeRaw != 'movie' && mediaTypeRaw != 'tv') continue;
+      if (json['adult'] == true) continue;
+      final type = mediaTypeRaw == 'tv' ? MediaType.tv : MediaType.movie;
+      final title = TmdbTitle.fromJson(json, mediaType: type);
+      if (title.id <= 0 || title.title.trim().isEmpty) continue;
+      if (!seen.add(title.key)) continue;
+      titles.add(title);
+    }
+    titles.sort((a, b) {
+      final byPop = b.popularity.compareTo(a.popularity);
+      if (byPop != 0) return byPop;
+      return b.voteCount.compareTo(a.voteCount);
+    });
+    return titles.take(limit).toList();
+  }
+
   /// Removes all cached TMDB payloads so the next access re-fetches.
   Future<void> invalidateAll() async {
     await db.delete(db.metadataCache).go();

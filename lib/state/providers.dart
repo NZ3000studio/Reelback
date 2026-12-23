@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme/app_theme.dart';
 import '../data/db/app_database.dart';
 import '../data/enrichment_service.dart';
+import '../data/feed_service.dart';
 import '../data/library_repository.dart';
 import '../data/settings_repository.dart';
 import '../data/tmdb/tmdb_models.dart';
@@ -32,6 +33,13 @@ final tmdbRepositoryProvider = Provider<TmdbRepository>((ref) {
 
 final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
   return LibraryRepository(db: ref.watch(databaseProvider));
+});
+
+final feedServiceProvider = Provider<FeedService>((ref) {
+  return FeedService(
+    tmdb: ref.watch(tmdbRepositoryProvider),
+    library: ref.watch(libraryRepositoryProvider),
+  );
 });
 
 final enrichmentServiceProvider = Provider<EnrichmentService>((ref) {

@@ -107,6 +107,43 @@ class QueueEntry {
       reasons.isEmpty ? 'You might have seen this' : reasons.first;
 }
 
+/// Primary language(s) commonly spoken in a country, used only as a mild
+/// signal when the user's profile does not list the candidate's language.
+String? countryLanguageFor(String? countryCode) {
+  if (countryCode == null) return null;
+  return switch (countryCode.trim().toUpperCase()) {
+    'US' || 'GB' || 'AU' || 'CA' || 'IE' || 'NZ' || 'ZA' => 'en',
+    'IL' => 'he',
+    'DE' || 'AT' => 'de',
+    'FR' || 'BE' => 'fr',
+    'ES' || 'MX' || 'AR' || 'CO' || 'CL' || 'PE' || 'VE' => 'es',
+    'IT' => 'it',
+    'BR' || 'PT' => 'pt',
+    'JP' => 'ja',
+    'KR' => 'ko',
+    'NL' => 'nl',
+    'SE' => 'sv',
+    'NO' => 'no',
+    'DK' => 'da',
+    'FI' => 'fi',
+    'PL' => 'pl',
+    'RU' || 'UA' || 'BY' => 'ru',
+    'IN' => 'hi',
+    'CN' || 'TW' || 'HK' => 'zh',
+    'TR' => 'tr',
+    'GR' => 'el',
+    'SA' || 'AE' || 'EG' || 'QA' || 'KW' => 'ar',
+    'CZ' => 'cs',
+    'HU' => 'hu',
+    'RO' => 'ro',
+    'TH' => 'th',
+    'VN' => 'vi',
+    'ID' => 'id',
+    'PH' => 'tl',
+    _ => null,
+  };
+}
+
 /// Pure Dart guessing engine. No Flutter imports, fully unit tested.
 abstract final class GuessingEngine {
   static const double franchiseBonus = 0.30;

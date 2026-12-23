@@ -47,7 +47,7 @@ Use `flutter pub add <pkg>` for new packages (never hand-invent versions).
 - [x] Project scaffold, dependencies added
 - [x] M1: theme, router, token screen, debug APK (`build/app/outputs/flutter-apk/app-debug.apk` built)
 - [x] M2: database, TMDB client/repository, search, title page, mark watched (51 tests passing; live TMDB smoke test runs when `/tmp/opencode/tmdb_token` exists)
-- [ ] M3: For You feed + guessing engine
+- [x] M3: For You feed + guessing engine (`FeedService`, `FeedController`, full-screen `FeedScreen`; 62 tests passing)
 - [ ] M4: Library + filters
 - [ ] M5: Time Machine onboarding
 - [ ] M6: Extras, import, backup
@@ -63,3 +63,7 @@ Use `flutter pub add <pkg>` for new packages (never hand-invent versions).
 - `LibraryActions` (`lib/state/library_actions.dart`) is the only place that mutates entries from the UI; it applies guessing-engine learning on status answers.
 - Entries store `watchedSeasons == null` for "whole show watched" on TV; a list (even empty) means explicit seasons.
 - Search is `lib/features/search/search_screen.dart` (route `/search`), title page is `/title/:type/:id` with `extra` carrying the poster path for the hero. Library screen is a simple list until M4.
+- M3 feed: `FeedService` (`lib/data/feed_service.dart`) builds the candidate pool from trending, discover (pages 1–2), favourite-genre discover, watched franchises, recommendations and filmography (`TmdbRepository.personCredits`); `GuessingEngine.buildQueue` scores it. It also shares in-flight/prefetched details futures (`detailsFor`, `prefetch`). `FeedController` (`lib/state/feed_controller.dart`) owns the session (items, cursor, undo snapshot of entry + weights, quick panel) and refetches on `refresh`; the provider is read, not watched, for settings so learned weights don't rebuild mid-feed.
+- Feed gestures in `lib/features/feed/feed_screen.dart`: vertical swipe = navigate (up next / down previous), horizontal swipe right = Watched, left = Not seen, double-tap = Watched + loved; big buttons for Watched / Not seen / Want / Not for me; undo button restores the entry/weights. After Watched, a floating `_QuickPanel` (star rating, when picker in `lib/core/widgets/when_sheet.dart`, This year / No idea, TV season chips) sits above the next card and auto-dismisses or can be dismissed — swipes/buttons remain active.
+- `WhenSheet`/`watchWhenLabel`/`applyWhenResult` in `lib/core/widgets/when_sheet.dart` are shared by the title page and feed quick panel. Switching on a TV season chip from "Whole show" unticks that season; re-ticking all restores `watchedSeasons == null`.
+- Test helper note: widget tests hosting `ProviderScope` + drift need `await tester.pumpWidget(const SizedBox.shrink()); await tester.pump(const Duration(milliseconds: 1));` at the end so drift's stream-close timer is flushed before test teardown.
