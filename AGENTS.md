@@ -1,0 +1,60 @@
+# AGENTS.md — working notes for Reelback
+
+Read `PROMPT.md` (requirements) and `PLAN.md` (architecture) first. This file is the live state of the build.
+
+## Environment (this machine)
+- Flutter 3.44.9 stable / Dart 3.12.2 (snap SDK is also runnable directly at `~/snap/flutter/common/flutter/bin/flutter`).
+- User-space Android SDK: `~/Android/Sdk` (platform 35/36, build-tools 35/36, platform-tools, cmdline-tools).
+- JDK 17 (Temurin): `~/.local/opt/jdk-17.0.21.1+2`.
+- Neither is on the default PATH. Prefix every shell command with:
+  ```bash
+  source /tmp/opencode/env.sh
+  ```
+  (`env.sh` exports `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_SDK_ROOT`, `PATH`, `FLUTTER`; if missing on a new machine,
+  recreate with those four exports.)
+- `flutter config --android-sdk ...` and `--jdk-dir ...` are persisted, but `flutter` from `/snap/bin` still needs
+  `JAVA_HOME`/`ANDROID_HOME`; use `$FLUTTER` from env.sh.
+- Linux desktop toolchain is NOT installed (no clang/cmake/gtk); only Android builds and `flutter test` are available.
+
+## Commands
+```bash
+source /tmp/opencode/env.sh
+dart format .
+$FLUTTER analyze
+$FLUTTER test
+$FLUTTER build apk --debug
+$FLUTTER build apk --release
+# regenerate drift + build_runner files after changing tables:
+$FLUTTER pub run build_runner build --delete-conflicting-outputs
+```
+Use `flutter pub add <pkg>` for new packages (never hand-invent versions).
+
+## TMDB token
+- Never hardcode/commit the TMDB Read Access Token or API key. Stored only in `flutter_secure_storage` at runtime.
+- For live smoke tests use an env var or a file under `/tmp/opencode/` (outside the repo, e.g. `/tmp/opencode/tmdb_token`).
+- `.gitignore` blocks `*.jks`, `*.keystore`, `key.properties`, `.env*`.
+
+## Conventions
+- Riverpod 3 (`Notifier`/`AsyncNotifier`/`Provider`), no riverpod codegen. `go_router` 18.
+- Drift: all DB access via `AppDatabase`; typed table getters; filter queries composed with drift expressions.
+- Pure domain logic lives in `lib/domain/` (no Flutter imports except models) and has unit tests in `test/`.
+- Theme tokens only from `lib/core/theme/app_theme.dart`; no ad-hoc colors except poster-tint alpha overlays.
+- Use `start`/`end` (never left/right) for layout. Minimum touch target 48dp.
+- Commit format: `M<n>: <summary>`.
+
+## Current progress
+- [x] Environment ready (user-space JDK 17 + Android SDK 36, licenses accepted)
+- [x] Project scaffold, dependencies added
+- [x] M1: theme, router, token screen, debug APK (`build/app/outputs/flutter-apk/app-debug.apk` built)
+- [ ] M2: database, TMDB client/repository, search, title page, mark watched
+- [ ] M3: For You feed + guessing engine
+- [ ] M4: Library + filters
+- [ ] M5: Time Machine onboarding
+- [ ] M6: Extras, import, backup
+- [ ] M7: polish, icon/splash, signing, release APK, README
+
+## Decisions log
+- UI English, TMDB metadata `en-US`; layouts RTL-safe.
+- Android id `com.reelback.app`, app label `Reelback`, minSdk 24 (required by secure storage), INTERNET permission in main manifest.
+- `sqlite3_flutter_libs` is an EOL tombstone; keep it (drift_flutter depends on it) and do NOT add old build hacks. SQLite ships via `sqlite3` v3 native assets.
+- Dev-only tools (`flutter_launcher_icons`, `flutter_native_splash`) belong in `dev_dependencies`.
