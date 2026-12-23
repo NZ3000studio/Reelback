@@ -1,17 +1,86 @@
-# reelback
+# Reelback
 
-A new Flutter project.
+*Every movie and show you've ever watched, in one place.*
 
-## Getting Started
+Reelback is a private, offline-first Android app built with Flutter, Riverpod, `go_router`, and Drift/SQLite. There is no backend and no account system — all of your ratings, watch history, notes, lists, and taste weights live directly on your phone. The only network calls go to the [TMDB API v3](https://developer.themoviedb.org/docs) (plus YouTube links you choose to open).
 
-This project is a starting point for a Flutter application.
+## Features
 
-A few resources to get you started if this is your first Flutter project:
+- **Time Machine onboarding** — set your birth year, languages, favorite genres, and country, then tap through era-by-era poster grids (skippable and resumable).
+- **For You feed** — full-screen vertical discovery feed with swipe/button actions (*Watched*, *Not seen*, *Want to watch*, *Not interested*), double-tap *Watched + loved*, undo, haptics, non-blocking quick rating & "when?" panel, and TV season selection. Powered by a local guessing engine that learns your genre, decade, and language weights.
+- **Library** — poster grid & list views with pinch-to-resize density, instant search, combinable filters, saved filter presets, multi-select bulk edit, and manual TMDB search.
+- **Title page** — parallax backdrop, hero poster, cast, trailer link, streaming providers (powered by JustWatch via TMDB), rating, notes, watch year/age, rewatch count, TV season checklist, and collection progress.
+- **Watchlist & Tonight's Pick** — pick a mood and available time for a single tailored suggestion.
+- **My Life in Movies** — chronological timeline grouped by year and age.
+- **Taste DNA** — total hours watched, top genres/actors/directors/decades/languages with charts and a shareable image card.
+- **Unfinished Business** — missing collection sequels and unwatched TV seasons.
+- **CSV Import** — import IMDb (`ratings.csv` / `watchlist.csv`), Letterboxd (`watched.csv` / `ratings.csv` / `diary.csv`), and Netflix (`ViewingActivity.csv`) exports with TMDB matching and duplicate protection.
+- **JSON Backup** — export and import your entire library, settings, and filter presets (merge or replace). The TMDB token is never included in backups.
+- **Themes** — Cinema dark (default), True black, and Light, with RTL-safe layouts.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## First-launch TMDB token
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+1. Create a free account at [themoviedb.org](https://www.themoviedb.org/).
+2. Open **Settings → API** and copy your **API Read Access Token** (v4 auth bearer token).
+3. Paste it into Reelback on first launch. Reelback validates it against `/configuration` and stores it only in Android's encrypted `flutter_secure_storage`.
+
+You can replace the token at any time from **Me → Settings**.
+
+> Never hardcode or commit your TMDB token to git.
+
+## Building from source
+
+### Prerequisites
+- Flutter stable (3.44.x+) with Dart 3.12+
+- JDK 17
+- Android SDK (platform 35/36, build-tools 35/36, minSdk 24)
+
+### Commands
+
+```bash
+flutter pub get
+dart format .
+flutter analyze
+flutter test
+```
+
+Regenerate Drift code after editing database tables:
+
+```bash
+flutter pub run build_runner build --delete-conflicting-outputs
+```
+
+Build APKs:
+
+```bash
+flutter build apk --debug
+flutter build apk --release
+```
+
+The signed release APK is written to:
+
+```text
+build/app/outputs/flutter-apk/app-release.apk
+```
+
+### Installing on Android
+
+With USB debugging enabled:
+
+```bash
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+```
+
+Or copy `app-release.apk` to your phone and open it to install (allow "Install unknown apps" for your file manager if prompted).
+
+## Release signing & backups
+
+Release builds read signing credentials from `android/key.properties` (pointing to `android/reelback-release.jks`). Both files are gitignored so secrets never enter version control.
+
+**Important:** back up both `android/reelback-release.jks` and `android/key.properties` somewhere safe (e.g. a password manager or encrypted drive). Android only allows updating an installed app without losing data if the new APK is signed with the **same keystore**.
+
+To back up your watch history itself, open **Me → Backup → Export backup** and save the JSON file somewhere safe. You can restore it on the same or a new phone using **Merge** (keeps newer local changes) or **Replace**.
+
+## Credits
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming provider availability data is provided by JustWatch via TMDB.

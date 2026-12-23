@@ -51,7 +51,7 @@ Use `flutter pub add <pkg>` for new packages (never hand-invent versions).
 - [x] M4: Library + filters (`LibraryController`, grid/list + pinch density, filter sheet, chips, presets, bulk edit; 70 tests passing)
 - [x] M5: Time Machine onboarding (`/onboarding/time-machine`, profile step, era poster grids, live counter, tap-to-save with era midpoint watchYear/watchAge, skippable/resumable; 86 tests passing)
 - [x] M6: Extras, import, backup (My Life in Movies, Taste DNA + share card, Watchlist + Tonight's Pick, Unfinished Business, IMDb/Letterboxd/Netflix CSV import, JSON backup export/import, Settings, About; 123 tests passing)
-- [ ] M7: polish, icon/splash, signing, release APK, README, README
+- [x] M7: polish, icon/splash, DB persistence + 3,000-title scale test, release signing, release APK, README, README
 
 ## Decisions log
 - UI English, TMDB metadata `en-US`; layouts RTL-safe.

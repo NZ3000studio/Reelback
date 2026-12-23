@@ -485,7 +485,7 @@ class _TitlePageState extends ConsumerState<TitlePage> {
           elevation: 0,
           leadingWidth: 64,
           leading: Padding(
-            padding: const EdgeInsets.only(left: AppSpacing.sm),
+            padding: const EdgeInsetsDirectional.only(start: AppSpacing.sm),
             child: Center(
               child: _ScrimIconButton(
                 icon: Icons.arrow_back_rounded,

@@ -1,0 +1,267 @@
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:reelback/data/db/app_database.dart';
+import 'package:reelback/data/library_repository.dart';
+import 'package:reelback/data/settings_repository.dart';
+import 'package:reelback/domain/life_in_movies.dart';
+import 'package:reelback/domain/models.dart';
+import 'package:reelback/domain/taste.dart';
+
+LibraryEntry _makeEntry(int index) {
+  final isTv = index % 5 == 0;
+  final genresPool = <String>[
+    'Action',
+    'Drama',
+    'Comedy',
+    'Science Fiction',
+    'Thriller',
+    'Animation',
+    'Documentary',
+    'Horror',
+  ];
+  final langs = <String>['en', 'he', 'ja', 'fr', 'es', 'ko'];
+  final genre = genresPool[index % genresPool.length];
+  final secondGenre = genresPool[(index + 3) % genresPool.length];
+  final year = 1970 + (index % 56);
+  final watchYear = (year + (index % 10)).clamp(year, 2026);
+  final at = DateTime.utc(2026, 1, 1).add(Duration(minutes: index));
+  final rating = index % 3 == 0 ? 1.0 + (index % 9) * 0.5 : null;
+  final loved = index % 7 == 0;
+
+  return LibraryEntry(
+    tmdbId: 10000 + index,
+    mediaType: isTv ? MediaType.tv : MediaType.movie,
+    status: EntryStatus.watched,
+    title: 'Film Entry #$index ($year)',
+    originalTitle: 'Original #$index',
+    posterPath: '/poster_$index.jpg',
+    backdropPath: '/backdrop_$index.jpg',
+    releaseYear: year,
+    genres: <String>{genre, secondGenre}.toList(),
+    genreIds: <int>[28 + (index % 8)],
+    originalLanguage: langs[index % langs.length],
+    runtime: isTv ? 42 : 85 + (index % 90),
+    seasons: isTv
+        ? const <SeasonInfo>[
+            SeasonInfo(number: 1, name: 'Season 1', episodeCount: 10),
+            SeasonInfo(number: 2, name: 'Season 2', episodeCount: 8),
+          ]
+        : const <SeasonInfo>[],
+    watchedSeasons: isTv && index % 10 == 0 ? const <int>[1] : null,
+    director: 'Director ${index % 120}',
+    cast: <String>['Actor ${index % 300}', 'Actor ${(index + 17) % 300}'],
+    providers: index % 2 == 0
+        ? const <WatchProvider>[WatchProvider(id: 8, name: 'Netflix')]
+        : const <WatchProvider>[WatchProvider(id: 337, name: 'Disney Plus')],
+    enriched: true,
+    rating: rating,
+    loved: loved,
+    notes: index % 11 == 0 ? 'Memorable watch #$index' : null,
+    watchYear: watchYear,
+    watchAge: watchYear - 1990,
+    rewatchCount: index % 13 == 0 ? 1 : 0,
+    source: 'scale_test',
+    addedAt: at,
+    updatedAt: at,
+  );
+}
+
+void main() {
+  test(
+    'file-backed database persists entries, settings and presets across restarts',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('reelback_persist_');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final dbFile = File(p.join(dir.path, 'reelback.sqlite'));
+
+      // Session 1: write data and close.
+      final db1 = AppDatabase(NativeDatabase(dbFile));
+      final lib1 = LibraryRepository(db: db1);
+      final settings1 = SettingsRepository(db1);
+
+      final createdAt = DateTime.utc(2026, 6, 15, 12, 30, 45, 123);
+      await lib1.save(
+        LibraryEntry(
+          tmdbId: 603,
+          mediaType: MediaType.movie,
+          status: EntryStatus.watched,
+          title: 'The Matrix',
+          releaseYear: 1999,
+          genres: const <String>['Action', 'Science Fiction'],
+          originalLanguage: 'en',
+          runtime: 136,
+          rating: 5.0,
+          loved: true,
+          notes: 'Still iconic',
+          watchYear: 1999,
+          watchAge: 9,
+          providers: const <WatchProvider>[
+            WatchProvider(id: 8, name: 'Netflix'),
+          ],
+          enriched: true,
+          addedAt: createdAt,
+          updatedAt: createdAt,
+        ),
+        preserveTimestamps: true,
+      );
+      await lib1.savePreset(
+        name: 'Loved 90s',
+        filter: const EntryFilter(decade: 1990, lovedOnly: true),
+      );
+      await settings1.saveProfile(
+        const UserProfile(
+          birthYear: 1990,
+          countryCode: 'IL',
+          languageCodes: <String>['en', 'he'],
+          favoriteGenreIds: <int>[28],
+          favoriteGenreNames: <String>['Action'],
+        ),
+      );
+      await settings1.saveThemeMode('black');
+      await settings1.saveGridDensity(4);
+
+      final userVersionRows = await db1
+          .customSelect('PRAGMA user_version')
+          .get();
+      expect(userVersionRows.single.data.values.single, db1.schemaVersion);
+      final integrityRows = await db1
+          .customSelect('PRAGMA integrity_check')
+          .get();
+      expect(integrityRows.single.data.values.single, 'ok');
+
+      await db1.close();
+
+      // Session 2: reopen from the same file and verify everything survived.
+      final db2 = AppDatabase(NativeDatabase(dbFile));
+      addTearDown(db2.close);
+      final lib2 = LibraryRepository(db: db2);
+      final settings2 = SettingsRepository(db2);
+
+      final tables = await db2
+          .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .get();
+      final tableNames = tables.map((r) => r.read<String>('name')).toSet();
+      expect(
+        tableNames,
+        containsAll(<String>{
+          'entries',
+          'metadata_cache',
+          'settings',
+          'saved_filters',
+        }),
+      );
+
+      final reloaded = await lib2.byKey(603, MediaType.movie);
+      expect(reloaded, isNotNull);
+      expect(reloaded!.title, 'The Matrix');
+      expect(reloaded.rating, 5.0);
+      expect(reloaded.loved, isTrue);
+      expect(reloaded.notes, 'Still iconic');
+      expect(reloaded.providers.single.name, 'Netflix');
+      expect(reloaded.addedAt.toUtc(), createdAt);
+      expect(reloaded.updatedAt.toUtc(), createdAt);
+
+      final presets = await lib2.presets();
+      expect(presets, hasLength(1));
+      expect(presets.single.name, 'Loved 90s');
+      expect(presets.single.filter.decade, 1990);
+      expect(presets.single.filter.lovedOnly, isTrue);
+
+      final settings = await settings2.load();
+      expect(settings.profile.birthYear, 1990);
+      expect(settings.profile.countryCode, 'IL');
+      expect(settings.themeModeKey, 'black');
+      expect(settings.gridDensity, 4);
+    },
+  );
+
+  test(
+    '3,000-title library inserts, filters, sorts and aggregates quickly',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final library = LibraryRepository(db: db);
+
+      final entries = List<LibraryEntry>.generate(3000, _makeEntry);
+
+      final insertSw = Stopwatch()..start();
+      await library.saveAll(entries, preserveTimestamps: true);
+      insertSw.stop();
+      expect(await library.count(const EntryFilter()), 3000);
+
+      final allSw = Stopwatch()..start();
+      final all = await library.query(
+        const EntryFilter(),
+        sort: LibrarySort.dateAdded,
+        ascending: false,
+      );
+      allSw.stop();
+      expect(all, hasLength(3000));
+
+      final filterSw = Stopwatch()..start();
+      final filtered = await library.query(
+        const EntryFilter(
+          query: 'Film Entry',
+          genre: 'Action',
+          decade: 1990,
+          providerId: 8,
+        ),
+        sort: LibrarySort.myRating,
+        ascending: false,
+      );
+      filterSw.stop();
+      expect(filtered, isNotEmpty);
+      for (final e in filtered) {
+        expect(e.genres, contains('Action'));
+        expect(e.releaseYear, inInclusiveRange(1990, 1999));
+        expect(e.providers.any((p) => p.id == 8), isTrue);
+      }
+
+      final lovedRated = await library.query(
+        const EntryFilter(minRating: 3.0, lovedOnly: true),
+        sort: LibrarySort.title,
+        ascending: true,
+      );
+      expect(lovedRated, isNotEmpty);
+      for (final e in lovedRated) {
+        expect(e.rating, greaterThanOrEqualTo(3.0));
+        expect(e.loved, isTrue);
+      }
+
+      final tasteSw = Stopwatch()..start();
+      final dna = TasteDna.fromEntries(all);
+      tasteSw.stop();
+      expect(dna.watchedCount, 3000);
+      expect(dna.totalHours, greaterThan(0));
+      expect(dna.topGenres, isNotEmpty);
+      expect(dna.topActors, isNotEmpty);
+      expect(dna.topDirectors, isNotEmpty);
+
+      final lifeSw = Stopwatch()..start();
+      final timeline = LifeInMovies.fromEntries(all, birthYear: 1990);
+      lifeSw.stop();
+      expect(timeline.moments, isNotEmpty);
+
+      // Generous ceilings so CI/slower machines stay green while still catching
+      // accidental O(n²) regressions.
+      expect(allSw.elapsedMilliseconds, lessThan(2000));
+      expect(filterSw.elapsedMilliseconds, lessThan(1000));
+      expect(tasteSw.elapsedMilliseconds, lessThan(1000));
+      expect(lifeSw.elapsedMilliseconds, lessThan(1000));
+
+      // ignore: avoid_print
+      print(
+        '3,000-title bench: insert=${insertSw.elapsedMilliseconds}ms '
+        'loadAll=${allSw.elapsedMilliseconds}ms '
+        'filter=${filterSw.elapsedMilliseconds}ms '
+        'taste=${tasteSw.elapsedMilliseconds}ms '
+        'timeline=${lifeSw.elapsedMilliseconds}ms',
+      );
+    },
+  );
+}
