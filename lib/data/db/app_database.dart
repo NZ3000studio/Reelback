@@ -1,0 +1,100 @@
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+
+part 'app_database.g.dart';
+
+/// User answers and library snapshots. One row per (tmdbId, mediaType).
+@DataClassName('EntryRow')
+class Entries extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get tmdbId => integer()();
+  TextColumn get mediaType => text()();
+  TextColumn get status => text()();
+  TextColumn get title => text()();
+  TextColumn get originalTitle => text().nullable()();
+  TextColumn get posterPath => text().nullable()();
+  TextColumn get backdropPath => text().nullable()();
+  IntColumn get releaseYear => integer().nullable()();
+  TextColumn get overview => text().nullable()();
+  TextColumn get genres => text().withDefault(const Constant('[]'))();
+  TextColumn get genreIds => text().withDefault(const Constant('[]'))();
+  TextColumn get originalLanguage => text().nullable()();
+  IntColumn get runtime => integer().nullable()();
+  TextColumn get seasons => text().withDefault(const Constant('[]'))();
+  IntColumn get collectionId => integer().nullable()();
+  TextColumn get collectionName => text().nullable()();
+  TextColumn get collectionPosterPath => text().nullable()();
+  TextColumn get director => text().nullable()();
+  TextColumn get cast => text().withDefault(const Constant('[]'))();
+  TextColumn get providers => text().withDefault(const Constant('[]'))();
+
+  /// Comma-wrapped provider ids (",8,119,") for fast SQL membership tests.
+  TextColumn get providerIds => text().withDefault(const Constant(','))();
+  BoolColumn get enriched => boolean().withDefault(const Constant(false))();
+  RealColumn get rating => real().nullable()();
+  BoolColumn get loved => boolean().withDefault(const Constant(false))();
+  TextColumn get notes => text().nullable()();
+  IntColumn get watchYear => integer().nullable()();
+  IntColumn get watchAge => integer().nullable()();
+  IntColumn get rewatchCount => integer().withDefault(const Constant(0))();
+  TextColumn get watchedSeasons => text().nullable()();
+  TextColumn get source => text().withDefault(const Constant('manual'))();
+  DateTimeColumn get addedAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => <Set<Column<Object>>>[
+    <Column<Object>>{tmdbId, mediaType},
+  ];
+}
+
+/// Cached TMDB JSON payloads. Details/credits/collections live up to 180 days.
+@DataClassName('MetadataRow')
+class MetadataCache extends Table {
+  TextColumn get key => text()();
+  TextColumn get payload => text()();
+  DateTimeColumn get fetchedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{key};
+}
+
+@DataClassName('SettingRow')
+class Settings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{key};
+}
+
+@DataClassName('SavedFilterRow')
+class SavedFilters extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  TextColumn get filterJson => text()();
+  DateTimeColumn get createdAt => dateTime()();
+}
+
+@DriftDatabase(tables: <Type>[Entries, MetadataCache, Settings, SavedFilters])
+class AppDatabase extends _$AppDatabase {
+  AppDatabase(super.e);
+
+  /// Opens the on-device SQLite file in the app documents directory.
+  AppDatabase.file() : super(driftDatabase(name: 'reelback'));
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration {
+    return MigrationStrategy(
+      onCreate: (Migrator m) async {
+        await m.createAll();
+      },
+      beforeOpen: (OpeningDetails details) async {
+        await customStatement('PRAGMA foreign_keys = ON');
+      },
+    );
+  }
+}

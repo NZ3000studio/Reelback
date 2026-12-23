@@ -46,7 +46,7 @@ Use `flutter pub add <pkg>` for new packages (never hand-invent versions).
 - [x] Environment ready (user-space JDK 17 + Android SDK 36, licenses accepted)
 - [x] Project scaffold, dependencies added
 - [x] M1: theme, router, token screen, debug APK (`build/app/outputs/flutter-apk/app-debug.apk` built)
-- [ ] M2: database, TMDB client/repository, search, title page, mark watched
+- [x] M2: database, TMDB client/repository, search, title page, mark watched (51 tests passing; live TMDB smoke test runs when `/tmp/opencode/tmdb_token` exists)
 - [ ] M3: For You feed + guessing engine
 - [ ] M4: Library + filters
 - [ ] M5: Time Machine onboarding
@@ -58,3 +58,8 @@ Use `flutter pub add <pkg>` for new packages (never hand-invent versions).
 - Android id `com.reelback.app`, app label `Reelback`, minSdk 24 (required by secure storage), INTERNET permission in main manifest.
 - `sqlite3_flutter_libs` is an EOL tombstone; keep it (drift_flutter depends on it) and do NOT add old build hacks. SQLite ships via `sqlite3` v3 native assets.
 - Dev-only tools (`flutter_launcher_icons`, `flutter_native_splash`) belong in `dev_dependencies`.
+- Drift stores DateTime columns as ISO text (`build.yaml`: `store_date_time_values_as_text: true`) so ordering keeps sub-second precision. If tables change, rerun build_runner.
+- Settings live in the `settings` KV table and are exposed through `appSettingsProvider` (`lib/state/providers.dart`); theme mode is read from there (no separate theme controller).
+- `LibraryActions` (`lib/state/library_actions.dart`) is the only place that mutates entries from the UI; it applies guessing-engine learning on status answers.
+- Entries store `watchedSeasons == null` for "whole show watched" on TV; a list (even empty) means explicit seasons.
+- Search is `lib/features/search/search_screen.dart` (route `/search`), title page is `/title/:type/:id` with `extra` carrying the poster path for the hero. Library screen is a simple list until M4.

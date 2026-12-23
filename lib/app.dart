@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
 import 'router/app_router.dart';
-import 'state/theme_controller.dart';
+import 'state/providers.dart';
 
 class ReelbackApp extends ConsumerWidget {
   const ReelbackApp({super.key});

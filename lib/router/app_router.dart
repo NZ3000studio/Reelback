@@ -8,8 +8,11 @@ import '../features/me/me_screen.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/onboarding/token_screen.dart';
 import '../features/shell/home_shell.dart';
+import '../features/search/search_screen.dart';
 import '../features/splash/splash_screen.dart';
+import '../features/title/title_page.dart';
 import '../features/watchlist/watchlist_screen.dart';
+import '../domain/models.dart';
 import '../state/auth.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -43,6 +46,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SplashScreen(),
       ),
       GoRoute(path: '/token', builder: (context, state) => const TokenScreen()),
+      GoRoute(
+        path: '/search',
+        builder: (context, state) => const SearchScreen(),
+      ),
+      GoRoute(
+        path: '/title/:type/:id',
+        builder: (context, state) {
+          final type = mediaTypeFromKey(state.pathParameters['type']);
+          final id = int.tryParse(state.pathParameters['id'] ?? '');
+          if (id == null || id <= 0) {
+            return _RouteErrorScreen(location: state.uri.toString());
+          }
+          final extra = state.extra;
+          return TitlePage(
+            mediaType: type,
+            tmdbId: id,
+            heroPosterPath: extra is String ? extra : null,
+          );
+        },
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             HomeShell(navigationShell: navigationShell),
