@@ -95,13 +95,8 @@ class LibraryActions {
 
   /// Marks a title watched straight from a TMDB list result (Time Machine
   /// onboarding). Metadata is filled in later by the enrichment service.
-  Future<LibraryEntry> markWatchedFromSummary(
-    TmdbTitle title, {
-    int? watchYear,
-    int? watchAge,
-    String source = 'onboarding',
-  }) {
-    final candidate = FeedCandidate(
+  FeedCandidate _candidateFromSummary(TmdbTitle title, String source) {
+    return FeedCandidate(
       tmdbId: title.id,
       mediaType: title.mediaType,
       title: title.title,
@@ -117,12 +112,32 @@ class LibraryActions {
       originalLanguage: title.originalLanguage,
       source: source,
     );
+  }
+
+  Future<LibraryEntry> markWatchedFromSummary(
+    TmdbTitle title, {
+    int? watchYear,
+    int? watchAge,
+    String source = 'onboarding',
+  }) {
     return answerFromCandidate(
-      candidate,
+      _candidateFromSummary(title, source),
       EntryStatus.watched,
       source: source,
       watchYear: watchYear,
       watchAge: watchAge,
+    );
+  }
+
+  /// Adds a TMDB search/collection result to the watchlist.
+  Future<LibraryEntry> markWantFromSummary(
+    TmdbTitle title, {
+    String source = 'unfinished',
+  }) {
+    return answerFromCandidate(
+      _candidateFromSummary(title, source),
+      EntryStatus.want,
+      source: source,
     );
   }
 
@@ -183,6 +198,7 @@ class LibraryActions {
         watchAge: status == EntryStatus.watched ? watchAge : null,
         rating: status == EntryStatus.watched ? rating : null,
         loved: loved ?? false,
+        watchedSeasons: status == EntryStatus.watched ? watchedSeasons : null,
         now: now,
       );
     }

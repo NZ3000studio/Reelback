@@ -216,6 +216,16 @@ class LibraryRepository {
     return rows.map(_fromRow).toList();
   }
 
+  Stream<List<LibraryEntry>> watchByStatus(EntryStatus status) {
+    final query = db.select(db.entries)
+      ..where((t) => t.status.equals(status.key))
+      ..orderBy(<OrderClauseGenerator<$EntriesTable>>[
+        (t) => OrderingTerm.desc(t.addedAt),
+        (t) => OrderingTerm.desc(t.id),
+      ]);
+    return query.watch().map((rows) => rows.map(_fromRow).toList());
+  }
+
   Future<List<LibraryEntry>> byStatus(EntryStatus status) async {
     final rows =
         await (db.select(db.entries)
@@ -251,8 +261,12 @@ class LibraryRepository {
   }
 
   /// Inserts or updates by (tmdbId, mediaType). Preserves the original
-  /// `addedAt` for existing rows.
-  Future<LibraryEntry> save(LibraryEntry entry) async {
+  /// `addedAt` for existing rows. Set [preserveTimestamps] when restoring
+  /// backup data whose original `updatedAt` should be kept.
+  Future<LibraryEntry> save(
+    LibraryEntry entry, {
+    bool preserveTimestamps = false,
+  }) async {
     final now = _now();
     final existing =
         await (db.select(db.entries)..where(
@@ -262,23 +276,28 @@ class LibraryRepository {
             ))
             .getSingleOrNull();
     if (existing == null) {
-      final prepared = entry.copyWith(updatedAt: now);
+      final prepared = preserveTimestamps
+          ? entry
+          : entry.copyWith(updatedAt: now);
       final id = await db.into(db.entries).insert(_toCompanion(prepared));
       return prepared.copyWith(id: id);
     }
     final merged = entry.copyWith(
       id: existing.id,
-      addedAt: existing.addedAt,
-      updatedAt: now,
+      addedAt: preserveTimestamps ? entry.addedAt : existing.addedAt,
+      updatedAt: preserveTimestamps ? entry.updatedAt : now,
     );
     await db.update(db.entries).replace(_toRow(merged));
     return merged;
   }
 
-  Future<void> saveAll(Iterable<LibraryEntry> entries) async {
+  Future<void> saveAll(
+    Iterable<LibraryEntry> entries, {
+    bool preserveTimestamps = false,
+  }) async {
     await db.transaction(() async {
       for (final entry in entries) {
-        await save(entry);
+        await save(entry, preserveTimestamps: preserveTimestamps);
       }
     });
   }
@@ -291,6 +310,14 @@ class LibraryRepository {
     final list = ids.toList();
     if (list.isEmpty) return;
     await (db.delete(db.entries)..where((t) => t.id.isIn(list))).go();
+  }
+
+  /// Removes every entry and saved filter preset (profile and prefs stay).
+  Future<void> clearAll() async {
+    await db.transaction(() async {
+      await db.delete(db.entries).go();
+      await db.delete(db.savedFilters).go();
+    });
   }
 
   Future<void> deleteByKey(int tmdbId, MediaType mediaType) async {

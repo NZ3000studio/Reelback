@@ -4,7 +4,14 @@ import 'package:go_router/go_router.dart';
 
 import '../core/theme/app_theme.dart';
 import '../features/library/library_screen.dart';
+import '../features/me/about_screen.dart';
+import '../features/me/backup_screen.dart';
+import '../features/me/import_screen.dart';
+import '../features/me/life_screen.dart';
 import '../features/me/me_screen.dart';
+import '../features/me/settings_screen.dart';
+import '../features/me/taste_screen.dart';
+import '../features/me/unfinished_screen.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/onboarding/time_machine_screen.dart';
 import '../features/onboarding/token_screen.dart';
@@ -65,6 +72,38 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/search',
         builder: (context, state) => const SearchScreen(),
+      ),
+      GoRoute(
+        path: '/me/life',
+        builder: (context, state) => const LifeScreen(),
+      ),
+      GoRoute(
+        path: '/me/taste',
+        builder: (context, state) => const TasteScreen(),
+      ),
+      GoRoute(
+        path: '/me/unfinished',
+        builder: (context, state) => const UnfinishedScreen(),
+      ),
+      GoRoute(
+        path: '/me/import',
+        builder: (context, state) => const ImportScreen(),
+      ),
+      GoRoute(
+        path: '/me/backup',
+        builder: (context, state) => const BackupScreen(),
+      ),
+      GoRoute(
+        path: '/me/settings',
+        builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
+        path: '/me/about',
+        builder: (context, state) => const AboutScreen(),
+      ),
+      GoRoute(
+        path: '/me/token',
+        builder: (context, state) => const TokenScreen(isSettingsReplace: true),
       ),
       GoRoute(
         path: '/title/:type/:id',

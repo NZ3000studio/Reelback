@@ -3,15 +3,21 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme/app_theme.dart';
+import '../data/app_files.dart';
+import '../data/backup_service.dart';
 import '../data/db/app_database.dart';
 import '../data/enrichment_service.dart';
 import '../data/feed_service.dart';
+import '../data/import_service.dart';
 import '../data/library_repository.dart';
 import '../data/settings_repository.dart';
 import '../data/time_machine_service.dart';
 import '../data/tmdb/tmdb_models.dart';
 import '../data/tmdb/tmdb_repository.dart';
+import '../domain/life_in_movies.dart';
 import '../domain/models.dart';
+import '../domain/taste.dart';
+import '../domain/unfinished.dart';
 import 'auth.dart';
 
 /// The single on-device SQLite database.
@@ -49,6 +55,23 @@ final timeMachineServiceProvider = Provider<TimeMachineService>((ref) {
 
 final enrichmentServiceProvider = Provider<EnrichmentService>((ref) {
   return EnrichmentService(
+    tmdb: ref.watch(tmdbRepositoryProvider),
+    library: ref.watch(libraryRepositoryProvider),
+  );
+});
+
+/// Picks and shares files (imports, backup, Taste DNA image card).
+final appFilesProvider = Provider<AppFiles>((ref) => const AppFiles());
+
+final backupServiceProvider = Provider<BackupService>((ref) {
+  return BackupService(
+    library: ref.watch(libraryRepositoryProvider),
+    settingsRepo: ref.watch(settingsRepositoryProvider),
+  );
+});
+
+final importServiceProvider = Provider<ImportService>((ref) {
+  return ImportService(
     tmdb: ref.watch(tmdbRepositoryProvider),
     library: ref.watch(libraryRepositoryProvider),
   );
@@ -145,6 +168,11 @@ final watchedEntriesProvider = StreamProvider<List<LibraryEntry>>((ref) {
   return ref.watch(libraryRepositoryProvider).watchAll(onlyWatched: true);
 });
 
+/// Watchlist entries (status = want), newest first.
+final watchlistEntriesProvider = StreamProvider<List<LibraryEntry>>((ref) {
+  return ref.watch(libraryRepositoryProvider).watchByStatus(EntryStatus.want);
+});
+
 typedef EntryKey = ({int tmdbId, MediaType mediaType});
 
 /// Live entry for one title (null when not answered yet).
@@ -185,6 +213,76 @@ final libraryFacetsProvider = FutureProvider<LibraryFacets>((ref) async {
   // Recompute whenever the library changes.
   ref.watch(allEntriesProvider);
   return ref.watch(libraryRepositoryProvider).facets();
+});
+
+/// Taste DNA computed from the watched library.
+final tasteDnaProvider = Provider<TasteDna>((ref) {
+  final entries =
+      ref.watch(watchedEntriesProvider).value ?? const <LibraryEntry>[];
+  return TasteDna.fromEntries(entries);
+});
+
+/// "My Life in Movies" timeline derived from watch dates and birth year.
+final lifeInMoviesProvider = Provider<LifeInMovies>((ref) {
+  final entries =
+      ref.watch(watchedEntriesProvider).value ?? const <LibraryEntry>[];
+  final birthYear = ref.watch(appSettingsProvider).value?.profile.birthYear;
+  return LifeInMovies.fromEntries(entries, birthYear: birthYear);
+});
+
+/// Watched TV shows with seasons left to watch.
+final unfinishedShowsProvider = Provider<List<UnfinishedShow>>((ref) {
+  final entries = ref.watch(allEntriesProvider).value ?? const <LibraryEntry>[];
+  return buildUnwatchedSeasons(entries);
+});
+
+/// Watched collection movies whose collections have unseen sequels.
+/// Loads collections with a short cache from TMDB; throws only when every
+/// needed collection failed (e.g. offline on first run).
+final missingCollectionsProvider = FutureProvider<List<MissingCollection>>((
+  ref,
+) async {
+  final entries = ref.watch(allEntriesProvider).value ?? const <LibraryEntry>[];
+  final ids = <int>{};
+  for (final entry in entries) {
+    if (entry.status != EntryStatus.watched) continue;
+    if (entry.mediaType != MediaType.movie) continue;
+    final id = entry.collectionId;
+    if (id != null && id > 0) ids.add(id);
+  }
+  if (ids.isEmpty) return const <MissingCollection>[];
+
+  final tmdb = ref.watch(tmdbRepositoryProvider);
+  final collections =
+      <int, ({String name, String? posterPath, List<CollectionTitle> parts})>{};
+  Object? firstError;
+  await Future.wait(
+    ids.map((id) async {
+      try {
+        final collection = await tmdb.collection(id);
+        collections[id] = (
+          name: collection.name,
+          posterPath: collection.posterPath,
+          parts: collection.parts
+              .map(
+                (part) => CollectionTitle(
+                  tmdbId: part.id,
+                  title: part.title,
+                  year: part.releaseYear,
+                  posterPath: part.posterPath,
+                ),
+              )
+              .toList(),
+        );
+      } catch (error) {
+        firstError ??= error;
+      }
+    }),
+  );
+  if (collections.isEmpty && firstError != null) {
+    throw firstError!;
+  }
+  return buildMissingCollections(entries: entries, collections: collections);
 });
 
 /// Kicks off background enrichment of entries missing metadata. Call after

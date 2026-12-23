@@ -57,6 +57,46 @@ class EnrichmentService {
     }
   }
 
+  /// Force-refreshes metadata for every watched or watchlisted entry from
+  /// TMDB (used by Settings -> Refresh metadata). Returns how many entries
+  /// were refreshed before stopping; network/auth failures stop early.
+  Future<int> refreshAll({
+    required String region,
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final all = await library.all();
+    final targets = all
+        .where(
+          (entry) =>
+              entry.status == EntryStatus.watched ||
+              entry.status == EntryStatus.want,
+        )
+        .toList(growable: false);
+    var refreshed = 0;
+    for (var index = 0; index < targets.length; index++) {
+      final entry = targets[index];
+      try {
+        final details = await tmdb.details(
+          entry.mediaType,
+          entry.tmdbId,
+          forceRefresh: true,
+        );
+        await library.save(
+          enrichEntryWithDetails(entry, details, region: region),
+        );
+        refreshed++;
+      } on TmdbException catch (error) {
+        if (error.isNetwork || error.isUnauthorized || error.isRateLimited) {
+          break;
+        }
+      } catch (_) {
+        // Skip malformed entries and keep refreshing the rest.
+      }
+      onProgress?.call(index + 1, targets.length);
+    }
+    return refreshed;
+  }
+
   /// Enriches a single entry immediately (used by tests and manual refresh).
   Future<LibraryEntry> enrichEntry(
     LibraryEntry entry, {

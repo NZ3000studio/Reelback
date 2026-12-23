@@ -87,6 +87,7 @@ LibraryEntry buildEntryFromCandidate(
   int? watchAge,
   double? rating,
   bool loved = false,
+  List<int>? watchedSeasons,
   DateTime? now,
 }) {
   final timestamp = now ?? DateTime.now();
@@ -115,7 +116,10 @@ LibraryEntry buildEntryFromCandidate(
     loved: loved,
     watchYear: status == EntryStatus.watched ? watchYear : null,
     watchAge: status == EntryStatus.watched ? watchAge : null,
-    watchedSeasons: null,
+    watchedSeasons:
+        status == EntryStatus.watched && candidate.mediaType == MediaType.tv
+        ? watchedSeasons
+        : null,
     source: source,
     addedAt: timestamp,
     updatedAt: timestamp,
