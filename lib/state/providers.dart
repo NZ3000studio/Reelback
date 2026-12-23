@@ -8,6 +8,7 @@ import '../data/enrichment_service.dart';
 import '../data/feed_service.dart';
 import '../data/library_repository.dart';
 import '../data/settings_repository.dart';
+import '../data/time_machine_service.dart';
 import '../data/tmdb/tmdb_models.dart';
 import '../data/tmdb/tmdb_repository.dart';
 import '../domain/models.dart';
@@ -40,6 +41,10 @@ final feedServiceProvider = Provider<FeedService>((ref) {
     tmdb: ref.watch(tmdbRepositoryProvider),
     library: ref.watch(libraryRepositoryProvider),
   );
+});
+
+final timeMachineServiceProvider = Provider<TimeMachineService>((ref) {
+  return TimeMachineService(tmdb: ref.watch(tmdbRepositoryProvider));
 });
 
 final enrichmentServiceProvider = Provider<EnrichmentService>((ref) {
@@ -184,7 +189,7 @@ final libraryFacetsProvider = FutureProvider<LibraryFacets>((ref) async {
 
 /// Kicks off background enrichment of entries missing metadata. Call after
 /// marking watched in bulk (onboarding, feed, import).
-Future<void> triggerEnrichment(Ref ref) async {
+Future<void> triggerEnrichment(WidgetRef ref) async {
   final region =
       ref.read(appSettingsProvider).value?.profile.countryCode ?? 'US';
   // Deliberately not awaited by callers that just want it to run.

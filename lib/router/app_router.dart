@@ -6,6 +6,7 @@ import '../core/theme/app_theme.dart';
 import '../features/library/library_screen.dart';
 import '../features/me/me_screen.dart';
 import '../features/feed/feed_screen.dart';
+import '../features/onboarding/time_machine_screen.dart';
 import '../features/onboarding/token_screen.dart';
 import '../features/shell/home_shell.dart';
 import '../features/search/search_screen.dart';
@@ -14,6 +15,7 @@ import '../features/title/title_page.dart';
 import '../features/watchlist/watchlist_screen.dart';
 import '../domain/models.dart';
 import '../state/auth.dart';
+import '../state/providers.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refresh = _RouterRefresh(ref);
@@ -35,6 +37,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return location == '/token' ? null : '/token';
       }
 
+      final settingsAsync = ref.read(appSettingsProvider);
+      final settings = settingsAsync.value;
+      if (settings == null && !settingsAsync.hasError) {
+        return location == '/splash' ? null : '/splash';
+      }
+      final needsOnboarding = settings?.onboarding.needsAttention ?? false;
+      if (needsOnboarding && location != '/onboarding/time-machine') {
+        return '/onboarding/time-machine';
+      }
+
       if (location == '/token' || location == '/splash' || location == '/') {
         return '/for-you';
       }
@@ -46,6 +58,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SplashScreen(),
       ),
       GoRoute(path: '/token', builder: (context, state) => const TokenScreen()),
+      GoRoute(
+        path: '/onboarding/time-machine',
+        builder: (context, state) => const TimeMachineScreen(),
+      ),
       GoRoute(
         path: '/search',
         builder: (context, state) => const SearchScreen(),
@@ -117,7 +133,29 @@ class _RouterRefresh extends ChangeNotifier {
           previous?.value != next.value) {
         notifyListeners();
       }
+      if ((next.value ?? '').isNotEmpty) _listenSettings(ref);
     });
+    // Settings are only loaded once a token exists; a signed-out app never
+    // touches the database during the token screen.
+    final auth = ref.read(authControllerProvider).value;
+    if ((auth ?? '').isNotEmpty) _listenSettings(ref);
+  }
+
+  ProviderSubscription<AsyncValue<AppSettings>>? _settingsSubscription;
+
+  void _listenSettings(Ref ref) {
+    if (_settingsSubscription != null) return;
+    _settingsSubscription = ref.listen<AsyncValue<AppSettings>>(
+      appSettingsProvider,
+      (previous, next) {
+        final wasLoading = previous?.isLoading ?? true;
+        final prevNeeds = previous?.value?.onboarding.needsAttention;
+        final nextNeeds = next.value?.onboarding.needsAttention;
+        if (wasLoading != next.isLoading || prevNeeds != nextNeeds) {
+          notifyListeners();
+        }
+      },
+    );
   }
 }
 

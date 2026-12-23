@@ -93,6 +93,39 @@ class LibraryActions {
     return saved;
   }
 
+  /// Marks a title watched straight from a TMDB list result (Time Machine
+  /// onboarding). Metadata is filled in later by the enrichment service.
+  Future<LibraryEntry> markWatchedFromSummary(
+    TmdbTitle title, {
+    int? watchYear,
+    int? watchAge,
+    String source = 'onboarding',
+  }) {
+    final candidate = FeedCandidate(
+      tmdbId: title.id,
+      mediaType: title.mediaType,
+      title: title.title,
+      originalTitle: title.originalTitle,
+      overview: title.overview,
+      posterPath: title.posterPath,
+      backdropPath: title.backdropPath,
+      releaseYear: title.releaseYear,
+      voteAverage: title.voteAverage,
+      voteCount: title.voteCount,
+      popularity: title.popularity,
+      genreIds: title.genreIds,
+      originalLanguage: title.originalLanguage,
+      source: source,
+    );
+    return answerFromCandidate(
+      candidate,
+      EntryStatus.watched,
+      source: source,
+      watchYear: watchYear,
+      watchAge: watchAge,
+    );
+  }
+
   /// Answers a candidate from the For You feed (details may be prefetched).
   Future<LibraryEntry> answerFromCandidate(
     FeedCandidate candidate,
