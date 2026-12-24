@@ -44,9 +44,14 @@ TmdbDetails sampleDetails(FeedCandidate candidate) {
 }
 
 class FakeFeedService implements FeedService {
-  FakeFeedService(this.items);
+  FakeFeedService(
+    this.items, {
+    this.extraByBatch = const <int, List<FeedItem>>{},
+  });
 
   final List<FeedItem> items;
+  final Map<int, List<FeedItem>> extraByBatch;
+  final List<int> requestedBatches = <int>[];
 
   @override
   Future<List<FeedItem>> buildQueue({
@@ -56,8 +61,13 @@ class FakeFeedService implements FeedService {
     math.Random? random,
     int limit = 80,
     bool forceRefresh = false,
+    int pageBatch = 0,
   }) async {
-    return items
+    requestedBatches.add(pageBatch);
+    final source = pageBatch == 0
+        ? items
+        : (extraByBatch[pageBatch] ?? const <FeedItem>[]);
+    return source
         .where(
           (item) =>
               !answeredKeys.contains(item.key) &&
@@ -315,6 +325,63 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1));
     },
   );
+
+  testWidgets('clearing a batch automatically loads a deeper TMDB batch', (
+    tester,
+  ) async {
+    final batched = FakeFeedService(
+      <FeedItem>[item(1, 'First Movie')],
+      extraByBatch: <int, List<FeedItem>>{
+        1: <FeedItem>[item(2, 'Second Movie')],
+      },
+    );
+    await pumpFeed(tester, db: db, feed: batched);
+
+    await tester.tap(find.byKey(const Key('feed-not-seen')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(batched.requestedBatches.first, 0);
+    expect(batched.requestedBatches, contains(1));
+    expect(find.text('Second Movie'), findsOneWidget);
+    expect(find.text('That’s everything for now'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('empty state Look for more advances to the next TMDB batch', (
+    tester,
+  ) async {
+    final batched = FakeFeedService(
+      <FeedItem>[item(1, 'First Movie')],
+      extraByBatch: <int, List<FeedItem>>{
+        5: <FeedItem>[item(5, 'Fresh Movie')],
+      },
+    );
+    await pumpFeed(tester, db: db, feed: batched);
+
+    await tester.tap(find.byKey(const Key('feed-not-seen')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('That’s everything for now'), findsOneWidget);
+    expect(find.text('Fresh Movie'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('feed-empty-refresh')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(batched.requestedBatches, contains(5));
+    expect(find.text('Fresh Movie'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
 
   testWidgets('double tap marks watched + loved', (tester) async {
     await pumpFeed(tester, db: db, feed: feed);

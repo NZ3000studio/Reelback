@@ -283,9 +283,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               fit: StackFit.expand,
               children: <Widget>[
                 _FeedEmpty(
-                  onRetry: () => ref
-                      .read(feedControllerProvider.notifier)
-                      .refresh(forceRefresh: true),
+                  onRetry: () =>
+                      ref.read(feedControllerProvider.notifier).refresh(),
                 ),
                 _buildTopOverlay(context, session),
               ],
@@ -1531,7 +1530,7 @@ class _FeedEmpty extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(
-                        'You’ve answered every guess in this batch. Add more watched titles in your Library or mark a few on the Time Machine — the more I know, the better the next guesses.',
+                        'You’ve cleared this batch. Tap below and I’ll search deeper for fresh movies and shows — or add more watched titles in your Library to sharpen the guesses.',
                         textAlign: TextAlign.center,
                         style: texts.bodyMedium?.copyWith(
                           color: Colors.white.withValues(alpha: 0.72),

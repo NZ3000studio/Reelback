@@ -82,12 +82,27 @@ final feedControllerProvider =
     AsyncNotifierProvider<FeedController, FeedSession>(FeedController.new);
 
 class FeedController extends AsyncNotifier<FeedSession> {
+  /// How many deeper TMDB batches to try in one go before showing the empty
+  /// state. Usually the first batch already contains fresh titles.
+  static const int _batchAttempts = 4;
+
+  /// Next unused discover batch. Batches walk deeper into TMDB so each
+  /// load-more / refresh surfaces titles that were not in earlier pools.
+  int _nextBatch = 0;
+
   @override
   Future<FeedSession> build() async {
     // Read (not watch): settings changes (e.g. learned weights) must not
     // rebuild the session mid-feed.
     final settings = await ref.read(appSettingsProvider.future);
-    final items = await _loadQueue(settings: settings);
+    var batch = _nextBatch;
+    var items = const <FeedItem>[];
+    for (var attempt = 0; attempt < _batchAttempts; attempt++) {
+      items = await _loadQueue(settings: settings, pageBatch: batch);
+      batch++;
+      if (items.isNotEmpty) break;
+    }
+    _nextBatch = batch;
     _prefetchFrom(items, 0);
     return FeedSession(items: items);
   }
@@ -97,6 +112,7 @@ class FeedController extends AsyncNotifier<FeedSession> {
     Set<String> excludeKeys = const <String>{},
     bool forceRefresh = false,
     int limit = 80,
+    int pageBatch = 0,
   }) async {
     final library = ref.read(libraryRepositoryProvider);
     final answered = <String>{
@@ -110,6 +126,7 @@ class FeedController extends AsyncNotifier<FeedSession> {
           excludeKeys: excludeKeys,
           limit: limit,
           forceRefresh: forceRefresh,
+          pageBatch: pageBatch,
         );
   }
 
@@ -269,25 +286,37 @@ class FeedController extends AsyncNotifier<FeedSession> {
     _prefetchFrom(session.items, session.index - 1);
   }
 
-  /// Appends another slice of candidates.
+  /// Appends another slice of candidates from the next deeper TMDB batches.
   Future<void> loadMore() async {
     final session = state.value;
     if (session == null || session.loadingMore) return;
     state = AsyncData(session.copyWith(loadingMore: true));
+    var batch = _nextBatch;
     try {
       final existing = session.items.map((item) => item.key).toSet();
       final settings =
           ref.read(appSettingsProvider).value ?? const AppSettings();
-      final more = await _loadQueue(
-        settings: settings,
-        excludeKeys: existing,
-        limit: 40,
-      );
-      final fresh = more
-          .where((item) => !existing.contains(item.key))
-          .toList(growable: false);
+      var fresh = const <FeedItem>[];
+      for (var attempt = 0; attempt < _batchAttempts; attempt++) {
+        final more = await _loadQueue(
+          settings: settings,
+          excludeKeys: existing,
+          limit: 40,
+          pageBatch: batch,
+        );
+        batch++;
+        fresh = more
+            .where((item) => !existing.contains(item.key))
+            .toList(growable: false);
+        if (fresh.isNotEmpty) break;
+      }
+      _nextBatch = batch;
       final latest = state.value ?? session;
-      final merged = <FeedItem>[...latest.items, ...fresh];
+      final latestKeys = latest.items.map((item) => item.key).toSet();
+      final uniqueFresh = fresh
+          .where((item) => !latestKeys.contains(item.key))
+          .toList(growable: false);
+      final merged = <FeedItem>[...latest.items, ...uniqueFresh];
       state = AsyncData(latest.copyWith(items: merged, loadingMore: false));
       _prefetchFrom(merged, latest.index);
     } catch (_) {
@@ -296,16 +325,25 @@ class FeedController extends AsyncNotifier<FeedSession> {
     }
   }
 
-  /// Rebuilds the feed from scratch (TMDB lists refreshed at most daily).
+  /// Rebuilds the feed from the next deeper batch, so even a fully answered
+  /// feed finds fresh titles instead of repeating the same pool.
   Future<void> refresh({bool forceRefresh = false}) async {
     state = const AsyncLoading();
+    var batch = _nextBatch;
     try {
       final settings =
           ref.read(appSettingsProvider).value ?? const AppSettings();
-      final items = await _loadQueue(
-        settings: settings,
-        forceRefresh: forceRefresh,
-      );
+      var items = const <FeedItem>[];
+      for (var attempt = 0; attempt < _batchAttempts; attempt++) {
+        items = await _loadQueue(
+          settings: settings,
+          forceRefresh: forceRefresh,
+          pageBatch: batch,
+        );
+        batch++;
+        if (items.isNotEmpty) break;
+      }
+      _nextBatch = batch;
       _prefetchFrom(items, 0);
       state = AsyncData(FeedSession(items: items));
     } catch (error, stack) {

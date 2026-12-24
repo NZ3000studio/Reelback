@@ -373,6 +373,68 @@ void main() {
   });
 
   test(
+    'pageBatch walks into deeper discover pages past answered pools',
+    () async {
+      final requestedPages = <int>[];
+      client.handler = (path, query) {
+        final page = (query?['page'] as num?)?.toInt() ?? 1;
+        switch (path) {
+          case '/trending/all/week':
+            return <String, dynamic>{
+              'page': page,
+              'total_pages': 10,
+              'results': const <Map<String, dynamic>>[],
+            };
+          case '/discover/movie':
+            requestedPages.add(page);
+            return <String, dynamic>{
+              'page': page,
+              'total_pages': 20,
+              'results': <Map<String, dynamic>>[
+                summary(page * 100 + 1, 'Movie $page A'),
+                summary(page * 100 + 2, 'Movie $page B'),
+              ],
+            };
+          case '/discover/tv':
+            requestedPages.add(page);
+            return <String, dynamic>{
+              'page': page,
+              'total_pages': 20,
+              'results': <Map<String, dynamic>>[
+                summary(page * 1000 + 1, 'Show $page A', type: 'tv'),
+              ],
+            };
+        }
+        return <String, dynamic>{};
+      };
+      const settings = AppSettings();
+
+      final first = await service.buildQueue(
+        settings: settings,
+        answeredKeys: const <String>{},
+        pageBatch: 0,
+        limit: 100,
+      );
+      final firstKeys = first.map((item) => item.key).toSet();
+      expect(requestedPages, containsAll(<int>[1, 2]));
+      expect(first, isNotEmpty);
+
+      requestedPages.clear();
+      final second = await service.buildQueue(
+        settings: settings,
+        answeredKeys: firstKeys,
+        pageBatch: 1,
+        limit: 100,
+      );
+      expect(requestedPages, containsAll(<int>[3, 4]));
+      expect(second, isNotEmpty);
+      for (final item in second) {
+        expect(firstKeys.contains(item.key), isFalse);
+      }
+    },
+  );
+
+  test(
     'detailsFor shares in-flight requests and prefetch warms futures',
     () async {
       const settings = AppSettings();

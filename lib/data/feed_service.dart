@@ -121,6 +121,8 @@ class FeedService {
   ///
   /// [answeredKeys] should contain every `movie:id` / `tv:id` the user already
   /// answered. [excludeKeys] removes extra keys (used when appending pages).
+  /// [pageBatch] walks deeper into TMDB discover results as the user clears
+  /// earlier batches: batch 0 uses pages 1–2, batch 1 pages 3–4, and so on.
   Future<List<FeedItem>> buildQueue({
     required AppSettings settings,
     required Set<String> answeredKeys,
@@ -128,6 +130,7 @@ class FeedService {
     math.Random? random,
     int limit = 80,
     bool forceRefresh = false,
+    int pageBatch = 0,
   }) async {
     final watched = await library.all(onlyWatched: true);
     final profile = profileFrom(
@@ -139,6 +142,7 @@ class FeedService {
       settings: settings,
       watched: watched,
       forceRefresh: forceRefresh,
+      pageBatch: pageBatch,
     );
     if (pool.isEmpty) return const <FeedItem>[];
     final queue = GuessingEngine.buildQueue(
@@ -210,10 +214,12 @@ class FeedService {
     required AppSettings settings,
     required List<LibraryEntry> watched,
     bool forceRefresh = false,
+    int pageBatch = 0,
   }) async {
     final pool = <String, _PoolEntry>{};
     var failures = 0;
     Object? firstError;
+    final batch = math.max(0, pageBatch);
 
     void addTitle(
       TmdbTitle title, {
@@ -288,16 +294,22 @@ class FeedService {
     final tasks = <Future<void> Function()>[];
 
     // --- Broad, popular pool ------------------------------------------------
+    // Each batch walks two pages deeper per media type so clearing a feed
+    // keeps surfacing new titles instead of rebuilding the same small pool.
+    final discoverPages = <int>[batch * 2 + 1, batch * 2 + 2];
     tasks.add(
       () => guarded(() async {
-        final page = await tmdb.trending(forceRefresh: forceRefresh);
+        final page = await tmdb.trending(
+          page: batch + 1,
+          forceRefresh: forceRefresh,
+        );
         for (final title in page.results) {
           addTitle(title, source: 'trending');
         }
       }),
     );
     for (final type in MediaType.values) {
-      for (final page in const <int>[1, 2]) {
+      for (final page in discoverPages) {
         tasks.add(
           () => guarded(() async {
             final result = await tmdb.discover(
@@ -321,7 +333,7 @@ class FeedService {
           () => guarded(() async {
             final result = await tmdb.discover(
               type,
-              page: 1,
+              page: batch + 1,
               query: <String, dynamic>{
                 'with_genres': '$genreId',
                 'vote_count.gte': 80,
