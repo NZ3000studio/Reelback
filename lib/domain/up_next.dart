@@ -160,6 +160,12 @@ ContinueWatchingItem? continueWatchingFor(LibraryEntry entry, {DateTime? now}) {
     );
   }
 
+  // An unfinished show is only "Continue watching" once the user explicitly
+  // starts tracking it (progress set). Every old show with an unticked season
+  // otherwise floods the hub; those still surface in Coming soon when dates
+  // are known or on the title page.
+  if (entry.progressSeason == null) return null;
+
   final season = missing.first;
   final count = season.episodeCount;
   final rawProgress = entry.progressSeason == season.number
@@ -275,6 +281,43 @@ LibraryEntry? advanceContinueWatching(LibraryEntry entry, {DateTime? now}) {
     clearProgress: true,
     updatedAt: timestamp,
   );
+}
+
+/// Begins tracking a watched TV show in Continue watching at its next unticked
+/// season (episode 0). Returns null when there is no next season/episode or
+/// the show is whole-show watched.
+LibraryEntry? startContinueWatching(LibraryEntry entry, {DateTime? now}) {
+  if (entry.status != EntryStatus.watched ||
+      entry.mediaType != MediaType.tv ||
+      !entry.hasExplicitSeasons) {
+    return null;
+  }
+  final seasons = entry.regularSeasons;
+  if (seasons.isEmpty) return null;
+  final watched = (entry.watchedSeasons ?? const <int>[]).toSet();
+  final missing =
+      seasons.where((season) => !watched.contains(season.number)).toList()
+        ..sort((a, b) => a.number.compareTo(b.number));
+  final next = entry.nextEpisode;
+  final int seasonNumber;
+  if (missing.isNotEmpty) {
+    seasonNumber = missing.first.number;
+  } else if (next != null) {
+    seasonNumber = next.seasonNumber;
+  } else {
+    return null;
+  }
+  return entry.copyWith(
+    progressSeason: seasonNumber,
+    progressEpisode: 0,
+    updatedAt: now ?? DateTime.now(),
+  );
+}
+
+/// Stops tracking a show in Continue watching without touching watched
+/// seasons or the show's watched status.
+LibraryEntry stopContinueWatching(LibraryEntry entry, {DateTime? now}) {
+  return entry.copyWith(clearProgress: true, updatedAt: now ?? DateTime.now());
 }
 
 /// All in-progress shows, actionable first, then by next air date.

@@ -81,10 +81,30 @@ void main() {
   group('continue watching', () {
     final now = DateTime(2026, 12, 24);
 
+    test('untracked unfinished shows stay out until explicitly followed', () {
+      final entry = _entry(seasons: _seasons, watchedSeasons: const <int>[1]);
+      // Merely having an unticked season no longer floods Continue watching.
+      expect(continueWatchingFor(entry, now: now), isNull);
+
+      final tracked = startContinueWatching(entry, now: now)!;
+      expect(tracked.progressSeason, 2);
+      expect(tracked.progressEpisode, 0);
+      expect(tracked.watchedSeasons, <int>[1]);
+
+      final stopped = stopContinueWatching(tracked, now: now);
+      expect(stopped.progressSeason, isNull);
+      expect(stopped.progressEpisode, isNull);
+      expect(stopped.watchedSeasons, <int>[1]);
+      expect(continueWatchingFor(stopped, now: now), isNull);
+    });
+
     test(
       'starts the next missing season and advances one episode at a time',
       () {
-        final entry = _entry(seasons: _seasons, watchedSeasons: const <int>[1]);
+        final entry = startContinueWatching(
+          _entry(seasons: _seasons, watchedSeasons: const <int>[1]),
+          now: now,
+        )!;
         final item = continueWatchingFor(entry, now: now)!;
         expect(item.caughtUp, isFalse);
         expect(item.waiting, isFalse);
@@ -213,6 +233,8 @@ void main() {
           SeasonInfo(number: 2, episodeCount: 0, airDate: '2027-03-01'),
         ],
         watchedSeasons: const <int>[1],
+        progressSeason: 2,
+        progressEpisode: 0,
         lastEpisode: const EpisodeInfo(seasonNumber: 1, episodeNumber: 4),
       );
       final item = continueWatchingFor(entry, now: now)!;
@@ -231,12 +253,16 @@ void main() {
           SeasonInfo(number: 2, episodeCount: 2, airDate: '2027-03-01'),
         ],
         watchedSeasons: const <int>[1],
+        progressSeason: 2,
+        progressEpisode: 0,
       );
       final actionable = _entry(
         tmdbId: 2,
         title: 'Actionable',
         seasons: _seasons,
         watchedSeasons: const <int>[1],
+        progressSeason: 2,
+        progressEpisode: 0,
       );
       final list = buildContinueWatching(<LibraryEntry>[
         waiting,

@@ -212,6 +212,18 @@ void main() {
     // TBA is labelled honestly.
     expect(find.text('Date TBA'), findsWidgets);
 
+    // Stop tracking hides the show without touching watched seasons.
+    final stop = find.byKey(const Key('continue-stop-tv:101'));
+    await tester.ensureVisible(stop);
+    await tester.tap(stop);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final stopped = await library.byKey(101, MediaType.tv);
+    expect(stopped!.progressSeason, isNull);
+    expect(stopped.progressEpisode, isNull);
+    expect(stopped.watchedSeasons, <int>[1]);
+    expect(find.byKey(const Key('continue-item-tv:101')), findsNothing);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
   });

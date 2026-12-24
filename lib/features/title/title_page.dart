@@ -256,6 +256,23 @@ class _TitlePageState extends ConsumerState<TitlePage> {
     await _updateEntry(updated);
   }
 
+  Future<void> _toggleContinueTracking(LibraryEntry entry) async {
+    HapticFeedback.selectionClick();
+    final tracking = entry.progressSeason != null;
+    final updated = tracking
+        ? stopContinueWatching(entry)
+        : startContinueWatching(entry);
+    if (updated == null) return;
+    await _updateEntry(updated);
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      tracking
+          ? 'Stopped tracking “${entry.title}”'
+          : 'Tracking “${entry.title}” in Continue watching',
+    );
+  }
+
   Future<void> _openExternal(String? url) async {
     if (url == null || url.isEmpty) return;
     final uri = Uri.tryParse(url);
@@ -855,6 +872,69 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                             ),
                           ),
                         ],
+                      ),
+                    )
+                  else if (entry != null &&
+                      entry.status == EntryStatus.watched &&
+                      entry.hasExplicitSeasons &&
+                      entry.regularSeasons.any(
+                        (season) => !entry.hasWatchedSeason(season.number),
+                      ))
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.sm),
+                      child: AppCard(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: AppSpacing.md,
+                          end: AppSpacing.xs,
+                          top: AppSpacing.xs,
+                          bottom: AppSpacing.xs,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              entry.progressSeason != null
+                                  ? Icons.play_circle_rounded
+                                  : Icons.play_circle_outline_rounded,
+                              size: 22,
+                              color: tokens.accent,
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    entry.progressSeason != null
+                                        ? 'In Continue watching'
+                                        : 'Follow this show',
+                                    style: texts.bodyMedium,
+                                  ),
+                                  Text(
+                                    entry.progressSeason != null
+                                        ? 'Next up: S${entry.progressSeason} E${(entry.progressEpisode ?? 0) + 1}'
+                                        : 'Keep its next episode one tap away in Up Next.',
+                                    style: texts.bodySmall?.copyWith(
+                                      color: tokens.muted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            TextButton(
+                              key: Key(
+                                entry.progressSeason != null
+                                    ? 'title-stop-continue'
+                                    : 'title-track-continue',
+                              ),
+                              onPressed: () => _toggleContinueTracking(entry),
+                              child: Text(
+                                entry.progressSeason != null
+                                    ? 'Stop tracking'
+                                    : 'Track',
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                 ],

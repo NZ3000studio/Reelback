@@ -106,6 +106,14 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
     showAppSnackBar(context, message);
   }
 
+  Future<void> _stopTracking(ContinueWatchingItem item) async {
+    HapticFeedback.selectionClick();
+    final updated = stopContinueWatching(item.entry, now: DateTime.now());
+    await ref.read(libraryActionsProvider).updateEntry(updated);
+    if (!mounted) return;
+    showAppSnackBar(context, 'Stopped tracking “${item.entry.title}”');
+  }
+
   Future<void> _markWatched(
     LibraryEntry entry, {
     List<int>? watchedSeasons,
@@ -158,10 +166,24 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
       return;
     }
     if (entry.status == EntryStatus.want) {
-      await _markWatched(
+      HapticFeedback.lightImpact();
+      final actions = ref.read(libraryActionsProvider);
+      final marked = await actions.markWatchedEntry(
         entry,
         watchedSeasons: const <int>[],
-        message: 'Started “${entry.title}” — S1 E1 is on Continue watching',
+      );
+      final started =
+          startContinueWatching(marked, now: DateTime.now()) ??
+          marked.copyWith(
+            progressSeason: 1,
+            progressEpisode: 0,
+            updatedAt: DateTime.now(),
+          );
+      await actions.updateEntry(started);
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Started “${entry.title}” — S1 E1 is on Continue watching',
       );
       return;
     }
@@ -257,8 +279,8 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                     child: SectionHeader(
                       title: 'Continue watching',
                       subtitle: continues.isEmpty
-                          ? 'Shows you are part-way through appear here.'
-                          : '${continues.length} ${continues.length == 1 ? 'show' : 'shows'} in progress',
+                          ? 'Only shows you choose to follow appear here.'
+                          : '${continues.length} ${continues.length == 1 ? 'show' : 'shows'} you are following · swipe sideways',
                     ),
                   ),
                 ),
@@ -272,28 +294,37 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
                         key: const Key('continue-watching-empty'),
                         icon: Icons.play_circle_outline_rounded,
                         message:
-                            'No TV show in progress yet. Tick seasons on a watched show and Up Next keeps your next episode handy.',
+                            'No show tracked right now. Open a watched TV show in your library and tap Track next episode — only shows you follow appear here.',
                       ),
                     ),
                   )
                 else
-                  SliverPadding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.page,
-                    ),
-                    sliver: SliverList.separated(
-                      itemCount: continues.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: AppSpacing.sm),
-                      itemBuilder: (context, index) {
-                        final item = continues[index];
-                        return _ContinueCard(
-                          key: Key('continue-item-${item.entry.key}'),
-                          item: item,
-                          onOpen: () => _openEntry(item.entry),
-                          onAdvance: () => _advance(item),
-                        );
-                      },
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: _continueItemHeight,
+                      child: ListView.separated(
+                        key: const Key('continue-watching-list'),
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.page,
+                        ),
+                        itemCount: continues.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(width: AppSpacing.sm),
+                        itemBuilder: (context, index) {
+                          final item = continues[index];
+                          return SizedBox(
+                            width: _continueItemWidth,
+                            child: _ContinueCard(
+                              key: Key('continue-item-${item.entry.key}'),
+                              item: item,
+                              onOpen: () => _openEntry(item.entry),
+                              onAdvance: () => _advance(item),
+                              onStop: () => _stopTracking(item),
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 SliverPadding(
@@ -438,6 +469,8 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
 }
 
 const double _watchSoonItemExtent = 112;
+const double _continueItemWidth = 320;
+const double _continueItemHeight = 180;
 
 class _HubHint extends StatelessWidget {
   const _HubHint({super.key, required this.icon, required this.message});
@@ -474,11 +507,13 @@ class _ContinueCard extends StatelessWidget {
     required this.item,
     required this.onOpen,
     required this.onAdvance,
+    required this.onStop,
   });
 
   final ContinueWatchingItem item;
   final VoidCallback onOpen;
   final VoidCallback onAdvance;
+  final VoidCallback onStop;
 
   String _progressLine() {
     final entry = item.entry;
@@ -569,56 +604,86 @@ class _ContinueCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                if (item.canAdvance)
-                  FilledButton.tonalIcon(
-                    key: Key('continue-advance-${entry.key}'),
-                    onPressed: onAdvance,
-                    icon: const Icon(Icons.check_rounded, size: 18),
-                    label: Text(
-                      item.season != null && item.nextEpisodeNumber != null
-                          ? 'Watched S${item.season!.number} E${item.nextEpisodeNumber}'
-                          : 'Mark next episode watched',
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: item.canAdvance
+                            ? FilledButton.tonalIcon(
+                                key: Key('continue-advance-${entry.key}'),
+                                onPressed: onAdvance,
+                                icon: const Icon(Icons.check_rounded, size: 18),
+                                label: Text(
+                                  item.season != null &&
+                                          item.nextEpisodeNumber != null
+                                      ? 'Watched S${item.season!.number} E${item.nextEpisodeNumber}'
+                                      : 'Mark next episode watched',
+                                ),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, AppSpacing.touch),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.sm,
+                                  ),
+                                  tapTargetSize: MaterialTapTargetSize.padded,
+                                ),
+                              )
+                            : Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: tokens.background.withValues(
+                                    alpha: 0.5,
+                                  ),
+                                  borderRadius: AppRadius.rPill,
+                                  border: Border.all(color: tokens.outline),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.schedule_rounded,
+                                      size: 15,
+                                      color: tokens.accent,
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Flexible(
+                                      child: Text(
+                                        dateLabel != null
+                                            ? '$datePrefix · $dateLabel'
+                                            : '$datePrefix · ${upNextDateLabel(null, tba: 'date TBA')}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: texts.labelSmall?.copyWith(
+                                          color: tokens.accent,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                      ),
                     ),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, AppSpacing.touch),
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                    ),
-                  )
-                else
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.background.withValues(alpha: 0.5),
-                      borderRadius: AppRadius.rPill,
-                      border: Border.all(color: tokens.outline),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(
-                          Icons.schedule_rounded,
-                          size: 15,
-                          color: tokens.accent,
+                    if (entry.progressSeason != null)
+                      IconButton(
+                        key: Key('continue-stop-${entry.key}'),
+                        tooltip: 'Stop tracking',
+                        onPressed: onStop,
+                        constraints: const BoxConstraints(
+                          minWidth: AppSpacing.touch,
+                          minHeight: AppSpacing.touch,
                         ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Flexible(
-                          child: Text(
-                            dateLabel != null
-                                ? '$datePrefix · $dateLabel'
-                                : '$datePrefix · ${upNextDateLabel(null, tba: 'date TBA')}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: texts.labelSmall?.copyWith(
-                              color: tokens.accent,
-                            ),
-                          ),
+                        padding: EdgeInsets.zero,
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 20,
+                          color: tokens.muted,
                         ),
-                      ],
-                    ),
-                  ),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
