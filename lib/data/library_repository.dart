@@ -43,6 +43,13 @@ class LibraryRepository {
               .whereType<int>()
               .toList()
         : null;
+    EpisodeInfo? parseEpisode(String? raw) {
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = decodeJsonOrNull(raw);
+      if (decoded is! Map) return null;
+      return EpisodeInfo.fromJson(Map<String, dynamic>.from(decoded));
+    }
+
     return LibraryEntry(
       id: row.id,
       tmdbId: row.tmdbId,
@@ -73,6 +80,14 @@ class LibraryRepository {
       watchAge: row.watchAge,
       rewatchCount: row.rewatchCount,
       watchedSeasons: watchedSeasons,
+      releaseDate: row.releaseDate,
+      nextEpisode: parseEpisode(row.nextEpisode),
+      lastEpisode: parseEpisode(row.lastEpisode),
+      showStatus: row.showStatus,
+      watchSoonRank: row.watchSoonRank,
+      progressSeason: row.progressSeason,
+      progressEpisode: row.progressEpisode,
+      metadataRefreshedAt: row.metadataRefreshedAt,
       source: row.source,
       addedAt: row.addedAt,
       updatedAt: row.updatedAt,
@@ -119,6 +134,14 @@ class LibraryRepository {
       watchedSeasons: e.watchedSeasons == null
           ? null
           : jsonEncode(e.watchedSeasons),
+      releaseDate: e.releaseDate,
+      nextEpisode: e.nextEpisode == null ? null : jsonEncode(e.nextEpisode),
+      lastEpisode: e.lastEpisode == null ? null : jsonEncode(e.lastEpisode),
+      showStatus: e.showStatus,
+      watchSoonRank: e.watchSoonRank,
+      progressSeason: e.progressSeason,
+      progressEpisode: e.progressEpisode,
+      metadataRefreshedAt: e.metadataRefreshedAt,
       source: e.source,
       addedAt: e.addedAt,
       updatedAt: e.updatedAt,
@@ -159,6 +182,18 @@ class LibraryRepository {
       watchedSeasons: Value(
         e.watchedSeasons == null ? null : jsonEncode(e.watchedSeasons),
       ),
+      releaseDate: Value(e.releaseDate),
+      nextEpisode: Value(
+        e.nextEpisode == null ? null : jsonEncode(e.nextEpisode),
+      ),
+      lastEpisode: Value(
+        e.lastEpisode == null ? null : jsonEncode(e.lastEpisode),
+      ),
+      showStatus: Value(e.showStatus),
+      watchSoonRank: Value(e.watchSoonRank),
+      progressSeason: Value(e.progressSeason),
+      progressEpisode: Value(e.progressEpisode),
+      metadataRefreshedAt: Value(e.metadataRefreshedAt),
       source: Value(e.source),
       addedAt: Value(e.addedAt),
       updatedAt: Value(e.updatedAt),

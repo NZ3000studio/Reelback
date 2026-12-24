@@ -239,8 +239,9 @@ class TmdbRepository {
         '/${type.key}/$id',
         query: <String, dynamic>{
           'language': 'en-US',
-          'append_to_response':
-              'credits,recommendations,watch/providers,videos,external_ids',
+          'append_to_response': type == MediaType.movie
+              ? 'credits,recommendations,watch/providers,videos,external_ids,release_dates'
+              : 'credits,recommendations,watch/providers,videos,external_ids',
         },
       ),
     );

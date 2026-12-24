@@ -12,6 +12,7 @@ import '../../data/entry_builder.dart';
 import '../../data/tmdb/tmdb_client.dart';
 import '../../data/tmdb/tmdb_models.dart';
 import '../../domain/models.dart';
+import '../../domain/up_next.dart';
 import '../../state/library_actions.dart';
 import '../../state/providers.dart';
 
@@ -129,6 +130,41 @@ class _TitlePageState extends ConsumerState<TitlePage> {
 
   Future<void> _updateEntry(LibraryEntry entry) async {
     await ref.read(libraryActionsProvider).updateEntry(entry);
+  }
+
+  Future<void> _toggleWatchSoon(
+    TmdbDetails details,
+    LibraryEntry? entry,
+  ) async {
+    HapticFeedback.selectionClick();
+    final actions = ref.read(libraryActionsProvider);
+    try {
+      var target = entry;
+      if (target == null || target.status != EntryStatus.want) {
+        target = await actions.setStatusFromDetails(
+          details,
+          EntryStatus.want,
+          source: 'title',
+        );
+      }
+      if (target.isWatchSoon) {
+        await actions.unpinWatchSoon(target);
+        if (!mounted) return;
+        showAppSnackBar(context, 'Removed from Watch soon');
+      } else {
+        final ok = await actions.pinWatchSoon(target);
+        if (!mounted) return;
+        showAppSnackBar(
+          context,
+          ok
+              ? 'Pinned to Watch soon'
+              : 'Watch soon is full ($watchSoonLimit titles). Remove one first.',
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'Could not save that. Please try again.');
+    }
   }
 
   Future<void> _pickWhen(LibraryEntry entry) async {
@@ -576,6 +612,56 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                   selected: entry?.status,
                   onSelected: (status) => _setStatus(details, status),
                 ),
+                if (entry == null ||
+                    entry.status == EntryStatus.want) ...<Widget>[
+                  const SizedBox(height: AppSpacing.sm),
+                  if (entry?.isWatchSoon == true)
+                    AppCard(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: AppSpacing.md,
+                        end: AppSpacing.xs,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            Icons.push_pin_rounded,
+                            size: 18,
+                            color: tokens.accent,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              'In Watch soon · #${(entry!.watchSoonRank ?? 0) + 1}',
+                              style: texts.bodyMedium,
+                            ),
+                          ),
+                          TextButton(
+                            key: const Key('title-watch-soon-remove'),
+                            onPressed: () => _toggleWatchSoon(details, entry),
+                            child: const Text('Remove'),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const Key('title-watch-soon'),
+                        onPressed: () => _toggleWatchSoon(details, entry),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, AppSpacing.touch),
+                        ),
+                        icon: const Icon(Icons.push_pin_outlined, size: 18),
+                        label: const Text('Add to Watch soon'),
+                      ),
+                    ),
+                ],
+                _TitleUpNextInfo(
+                  details: details,
+                  entry: entry,
+                  region: region,
+                ),
                 if (details.tagline != null &&
                     details.tagline!.isNotEmpty) ...<Widget>[
                   const SizedBox(height: AppSpacing.md),
@@ -957,6 +1043,80 @@ class _TitlePageState extends ConsumerState<TitlePage> {
             : _regularSeasons(details).length);
     if (count <= 0) return '';
     return count == 1 ? '1 season' : '$count seasons';
+  }
+}
+
+class _TitleUpNextInfo extends StatelessWidget {
+  const _TitleUpNextInfo({
+    required this.details,
+    required this.entry,
+    required this.region,
+  });
+
+  final TmdbDetails details;
+  final LibraryEntry? entry;
+  final String region;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final texts = context.texts;
+    final summary = details.summary;
+    final current = entry;
+    final nextEpisode =
+        details.nextEpisodeToAir?.toDomain() ?? current?.nextEpisode;
+    final releaseDate = details.releaseDateFor(region) ?? current?.releaseDate;
+    final showMovieDate =
+        summary.mediaType == MediaType.movie &&
+        (current == null || current.status == EntryStatus.want);
+    final showEpisode =
+        summary.mediaType == MediaType.tv && nextEpisode != null;
+    if (!showEpisode && !(showMovieDate && releaseDate != null)) {
+      return const SizedBox.shrink();
+    }
+    final dateRaw = showEpisode ? nextEpisode.airDate : releaseDate;
+    final dateLabel = upNextDateLabel(dateRaw, tba: 'Date TBA');
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              showEpisode ? Icons.schedule_rounded : Icons.event_rounded,
+              size: 20,
+              color: tokens.accent,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    showEpisode ? 'Next episode' : 'Release date',
+                    style: texts.labelSmall?.copyWith(
+                      color: tokens.accent,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    showEpisode
+                        ? '${nextEpisode.displayName} · $dateLabel'
+                        : dateLabel,
+                    style: texts.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

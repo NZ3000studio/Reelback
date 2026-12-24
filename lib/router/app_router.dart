@@ -19,6 +19,7 @@ import '../features/shell/home_shell.dart';
 import '../features/search/search_screen.dart';
 import '../features/splash/splash_screen.dart';
 import '../features/title/title_page.dart';
+import '../features/up_next/up_next_screen.dart';
 import '../features/watchlist/watchlist_screen.dart';
 import '../domain/models.dart';
 import '../state/auth.dart';
@@ -145,7 +146,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: <RouteBase>[
               GoRoute(
                 path: '/watchlist',
-                builder: (context, state) => const WatchlistScreen(),
+                builder: (context, state) => const UpNextScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'all',
+                    builder: (context, state) => const WatchlistScreen(),
+                  ),
+                ],
               ),
             ],
           ),

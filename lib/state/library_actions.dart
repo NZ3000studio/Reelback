@@ -4,6 +4,7 @@ import '../data/entry_builder.dart';
 import '../data/tmdb/tmdb_models.dart';
 import '../domain/guessing_engine.dart';
 import '../domain/models.dart';
+import '../domain/up_next.dart';
 import 'providers.dart';
 
 final libraryActionsProvider = Provider<LibraryActions>(
@@ -87,8 +88,15 @@ class LibraryActions {
         entry = entry.copyWith(loved: loved);
       }
     }
+    final hadQueueRank = existing?.watchSoonRank != null;
+    if (entry.status != EntryStatus.want && entry.watchSoonRank != null) {
+      entry = entry.copyWith(clearWatchSoonRank: true);
+    }
 
     final saved = await library.save(entry);
+    if (hadQueueRank && saved.watchSoonRank == null) {
+      await _compactWatchSoon();
+    }
     await _learn(saved);
     return saved;
   }
@@ -236,22 +244,133 @@ class LibraryActions {
     } else if (loved != null) {
       entry = entry.copyWith(loved: loved);
     }
+    final hadQueueRank = existing.watchSoonRank != null;
+    if (entry.status != EntryStatus.want && entry.watchSoonRank != null) {
+      entry = entry.copyWith(clearWatchSoonRank: true);
+    }
     final saved = await library.save(entry);
+    if (hadQueueRank && saved.watchSoonRank == null) {
+      await _compactWatchSoon();
+    }
     await _learn(saved);
     return saved;
   }
 
   /// Saves edits (rating, notes, seasons, rewatch count…). Learning is not
   /// re-applied for pure edits.
-  Future<LibraryEntry> updateEntry(LibraryEntry entry) {
-    return _ref.read(libraryRepositoryProvider).save(entry);
+  Future<LibraryEntry> updateEntry(LibraryEntry entry) async {
+    final normalized = _normalizedEntry(entry);
+    final saved = await _ref.read(libraryRepositoryProvider).save(normalized);
+    if (normalized.watchSoonRank == null && entry.watchSoonRank != null) {
+      await _compactWatchSoon();
+    }
+    return saved;
   }
 
   /// Saves edits and re-learns (used when status changes).
   Future<LibraryEntry> updateEntryAndLearn(LibraryEntry entry) async {
-    final saved = await _ref.read(libraryRepositoryProvider).save(entry);
+    final normalized = _normalizedEntry(entry);
+    final saved = await _ref.read(libraryRepositoryProvider).save(normalized);
+    if (normalized.watchSoonRank == null && entry.watchSoonRank != null) {
+      await _compactWatchSoon();
+    }
     await _learn(saved);
     return saved;
+  }
+
+  LibraryEntry _normalizedEntry(LibraryEntry entry) {
+    if (entry.status != EntryStatus.want && entry.watchSoonRank != null) {
+      return entry.copyWith(clearWatchSoonRank: true);
+    }
+    return entry;
+  }
+
+  /// Pins a watchlist title to the three-title "Watch soon" queue. Returns
+  /// false when the queue is already full (the queue is never auto-filled).
+  Future<bool> pinWatchSoon(LibraryEntry entry) async {
+    if (entry.status != EntryStatus.want) return false;
+    final library = _ref.read(libraryRepositoryProvider);
+    final all = await library.all();
+    final pinned = watchSoonEntries(all);
+    if (pinned.any((item) => item.key == entry.key)) return true;
+    if (pinned.length >= watchSoonLimit) return false;
+    final usedRanks = pinned.map((item) => item.watchSoonRank!).toSet();
+    var rank = 0;
+    while (usedRanks.contains(rank)) {
+      rank++;
+    }
+    final saved = await library.save(
+      entry.copyWith(watchSoonRank: rank, updatedAt: DateTime.now()),
+    );
+    return saved.watchSoonRank != null;
+  }
+
+  /// Removes a title from "Watch soon" without deleting it from the watchlist.
+  Future<void> unpinWatchSoon(LibraryEntry entry) async {
+    await _ref
+        .read(libraryRepositoryProvider)
+        .save(
+          entry.copyWith(clearWatchSoonRank: true, updatedAt: DateTime.now()),
+        );
+    await _compactWatchSoon();
+  }
+
+  /// Persists a new drag order for the watch-soon queue (index 0 = first).
+  Future<void> reorderWatchSoon(List<LibraryEntry> ordered) async {
+    final library = _ref.read(libraryRepositoryProvider);
+    for (var index = 0; index < ordered.length; index++) {
+      final entry = ordered[index];
+      if (entry.watchSoonRank == index) continue;
+      await library.save(
+        entry.copyWith(watchSoonRank: index),
+        preserveTimestamps: true,
+      );
+    }
+  }
+
+  /// Marks a watchlist/movie entry watched directly (one tap from Up Next).
+  Future<LibraryEntry> markWatchedEntry(
+    LibraryEntry entry, {
+    List<int>? watchedSeasons,
+  }) async {
+    final hadQueueRank = entry.watchSoonRank != null;
+    final saved = await updateEntryAndLearn(
+      entry.copyWith(
+        status: EntryStatus.watched,
+        clearWatchSoonRank: true,
+        watchedSeasons: watchedSeasons,
+        updatedAt: DateTime.now(),
+      ),
+    );
+    if (hadQueueRank) await _compactWatchSoon();
+    return saved;
+  }
+
+  Future<void> _compactWatchSoon() async {
+    final library = _ref.read(libraryRepositoryProvider);
+    final all = await library.all();
+    final ranked = all.where((entry) => entry.watchSoonRank != null).toList()
+      ..sort((a, b) {
+        final byRank = a.watchSoonRank!.compareTo(b.watchSoonRank!);
+        if (byRank != 0) return byRank;
+        return a.title.compareTo(b.title);
+      });
+    for (var index = 0; index < ranked.length; index++) {
+      final entry = ranked[index];
+      if (index < watchSoonLimit) {
+        if (entry.watchSoonRank != index) {
+          await library.save(
+            entry.copyWith(watchSoonRank: index),
+            preserveTimestamps: true,
+          );
+        }
+      } else if (entry.watchSoonRank != null) {
+        await library.save(
+          entry.copyWith(clearWatchSoonRank: true),
+          preserveTimestamps: true,
+        );
+      }
+    }
   }
 
   Future<void> deleteEntry(LibraryEntry entry) async {

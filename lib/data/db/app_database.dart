@@ -38,6 +38,25 @@ class Entries extends Table {
   IntColumn get watchAge => integer().nullable()();
   IntColumn get rewatchCount => integer().withDefault(const Constant(0))();
   TextColumn get watchedSeasons => text().nullable()();
+
+  /// Exact release/first-air date (`YYYY-MM-DD`) for release radar and dates.
+  TextColumn get releaseDate => text().nullable()();
+
+  /// TV metadata snapshots: next/last episode json and TMDB show status.
+  TextColumn get nextEpisode => text().nullable()();
+  TextColumn get lastEpisode => text().nullable()();
+  TextColumn get showStatus => text().nullable()();
+
+  /// 0..2 when pinned to the three-title "Watch soon" queue.
+  IntColumn get watchSoonRank => integer().nullable()();
+
+  /// Current season episode progress (only for TV shows being watched).
+  IntColumn get progressSeason => integer().nullable()();
+  IntColumn get progressEpisode => integer().nullable()();
+
+  /// When Up Next metadata (release dates, next episode) was last refreshed.
+  DateTimeColumn get metadataRefreshedAt => dateTime().nullable()();
+
   TextColumn get source => text().withDefault(const Constant('manual'))();
   DateTimeColumn get addedAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
@@ -84,13 +103,25 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.file() : super(driftDatabase(name: 'reelback'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration {
     return MigrationStrategy(
       onCreate: (Migrator m) async {
         await m.createAll();
+      },
+      onUpgrade: (Migrator m, int from, int to) async {
+        if (from < 2) {
+          await m.addColumn(entries, entries.releaseDate);
+          await m.addColumn(entries, entries.nextEpisode);
+          await m.addColumn(entries, entries.lastEpisode);
+          await m.addColumn(entries, entries.showStatus);
+          await m.addColumn(entries, entries.watchSoonRank);
+          await m.addColumn(entries, entries.progressSeason);
+          await m.addColumn(entries, entries.progressEpisode);
+          await m.addColumn(entries, entries.metadataRefreshedAt);
+        }
       },
       beforeOpen: (OpeningDetails details) async {
         await customStatement('PRAGMA foreign_keys = ON');

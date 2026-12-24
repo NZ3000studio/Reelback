@@ -106,6 +106,56 @@ class WatchProvider {
   int get hashCode => Object.hash(id, name);
 }
 
+/// One TV episode from TMDB's `next_episode_to_air` / `last_episode_to_air`.
+class EpisodeInfo {
+  const EpisodeInfo({
+    required this.seasonNumber,
+    required this.episodeNumber,
+    this.name = '',
+    this.airDate,
+    this.overview,
+    this.runtime,
+    this.stillPath,
+  });
+
+  factory EpisodeInfo.fromJson(Map<String, dynamic> json) {
+    return EpisodeInfo(
+      seasonNumber: (json['seasonNumber'] as num?)?.toInt() ?? 0,
+      episodeNumber: (json['episodeNumber'] as num?)?.toInt() ?? 0,
+      name: json['name'] as String? ?? '',
+      airDate: json['airDate'] as String?,
+      overview: json['overview'] as String?,
+      runtime: (json['runtime'] as num?)?.toInt(),
+      stillPath: json['stillPath'] as String?,
+    );
+  }
+
+  final int seasonNumber;
+  final int episodeNumber;
+  final String name;
+  final String? airDate;
+  final String? overview;
+  final int? runtime;
+  final String? stillPath;
+
+  String get codeLabel => 'S$seasonNumber E$episodeNumber';
+
+  String get displayName {
+    if (name.trim().isEmpty) return codeLabel;
+    return '$codeLabel · $name';
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'seasonNumber': seasonNumber,
+    'episodeNumber': episodeNumber,
+    'name': name,
+    'airDate': airDate,
+    'overview': overview,
+    'runtime': runtime,
+    'stillPath': stillPath,
+  };
+}
+
 /// The user's relationship to a title, together with a metadata snapshot so
 /// every library screen works offline.
 class LibraryEntry {
@@ -139,6 +189,14 @@ class LibraryEntry {
     this.watchAge,
     this.rewatchCount = 0,
     this.watchedSeasons,
+    this.releaseDate,
+    this.nextEpisode,
+    this.lastEpisode,
+    this.showStatus,
+    this.watchSoonRank,
+    this.progressSeason,
+    this.progressEpisode,
+    this.metadataRefreshedAt,
     this.source = 'manual',
     required this.addedAt,
     required this.updatedAt,
@@ -177,11 +235,31 @@ class LibraryEntry {
 
   /// Null or empty on a watched TV show means "the whole show".
   final List<int>? watchedSeasons;
+
+  /// Exact release / first-air date (`YYYY-MM-DD`) when TMDB knows it.
+  final String? releaseDate;
+
+  /// Time-sensitive TV metadata, refreshed daily while on Up Next.
+  final EpisodeInfo? nextEpisode;
+  final EpisodeInfo? lastEpisode;
+  final String? showStatus;
+
+  /// 0..2 when pinned to the three-title "Watch soon" queue.
+  final int? watchSoonRank;
+
+  /// In-progress season and how many of its episodes are watched.
+  final int? progressSeason;
+  final int? progressEpisode;
+
+  /// Last time time-sensitive TMDB metadata was refreshed for Up Next.
+  final DateTime? metadataRefreshedAt;
   final String source;
   final DateTime addedAt;
   final DateTime updatedAt;
 
   String get key => '${mediaType.key}:$tmdbId';
+
+  bool get isWatchSoon => watchSoonRank != null;
 
   /// On TV a null [watchedSeasons] means the whole show was watched; a list
   /// (even an empty one) means only those seasons were watched.
@@ -279,6 +357,20 @@ class LibraryEntry {
     int? rewatchCount,
     List<int>? watchedSeasons,
     bool clearWatchedSeasons = false,
+    String? releaseDate,
+    bool clearReleaseDate = false,
+    EpisodeInfo? nextEpisode,
+    bool clearNextEpisode = false,
+    EpisodeInfo? lastEpisode,
+    bool clearLastEpisode = false,
+    String? showStatus,
+    bool clearShowStatus = false,
+    int? watchSoonRank,
+    bool clearWatchSoonRank = false,
+    int? progressSeason,
+    int? progressEpisode,
+    bool clearProgress = false,
+    DateTime? metadataRefreshedAt,
     String? source,
     DateTime? addedAt,
     DateTime? updatedAt,
@@ -315,6 +407,20 @@ class LibraryEntry {
       watchedSeasons: clearWatchedSeasons
           ? null
           : (watchedSeasons ?? this.watchedSeasons),
+      releaseDate: clearReleaseDate ? null : (releaseDate ?? this.releaseDate),
+      nextEpisode: clearNextEpisode ? null : (nextEpisode ?? this.nextEpisode),
+      lastEpisode: clearLastEpisode ? null : (lastEpisode ?? this.lastEpisode),
+      showStatus: clearShowStatus ? null : (showStatus ?? this.showStatus),
+      watchSoonRank: clearWatchSoonRank
+          ? null
+          : (watchSoonRank ?? this.watchSoonRank),
+      progressSeason: clearProgress
+          ? null
+          : (progressSeason ?? this.progressSeason),
+      progressEpisode: clearProgress
+          ? null
+          : (progressEpisode ?? this.progressEpisode),
+      metadataRefreshedAt: metadataRefreshedAt ?? this.metadataRefreshedAt,
       source: source ?? this.source,
       addedAt: addedAt ?? this.addedAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -350,6 +456,14 @@ class LibraryEntry {
     'watchAge': watchAge,
     'rewatchCount': rewatchCount,
     'watchedSeasons': watchedSeasons,
+    'releaseDate': releaseDate,
+    'nextEpisode': nextEpisode?.toJson(),
+    'lastEpisode': lastEpisode?.toJson(),
+    'showStatus': showStatus,
+    'watchSoonRank': watchSoonRank,
+    'progressSeason': progressSeason,
+    'progressEpisode': progressEpisode,
+    'metadataRefreshedAt': metadataRefreshedAt?.toUtc().toIso8601String(),
     'source': source,
     'addedAt': addedAt.toUtc().toIso8601String(),
     'updatedAt': updatedAt.toUtc().toIso8601String(),
@@ -394,6 +508,24 @@ class LibraryEntry {
       watchedSeasons: json['watchedSeasons'] == null
           ? null
           : _intList(json['watchedSeasons']),
+      releaseDate: json['releaseDate'] as String?,
+      nextEpisode: json['nextEpisode'] is Map
+          ? EpisodeInfo.fromJson(
+              Map<String, dynamic>.from(json['nextEpisode'] as Map),
+            )
+          : null,
+      lastEpisode: json['lastEpisode'] is Map
+          ? EpisodeInfo.fromJson(
+              Map<String, dynamic>.from(json['lastEpisode'] as Map),
+            )
+          : null,
+      showStatus: json['showStatus'] as String?,
+      watchSoonRank: (json['watchSoonRank'] as num?)?.toInt(),
+      progressSeason: (json['progressSeason'] as num?)?.toInt(),
+      progressEpisode: (json['progressEpisode'] as num?)?.toInt(),
+      metadataRefreshedAt: DateTime.tryParse(
+        json['metadataRefreshedAt'] as String? ?? '',
+      ),
       source: json['source'] as String? ?? 'manual',
       addedAt: DateTime.tryParse(json['addedAt'] as String? ?? '') ?? now,
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? now,

@@ -339,6 +339,94 @@ class $EntriesTable extends Entries with TableInfo<$EntriesTable, EntryRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _releaseDateMeta = const VerificationMeta(
+    'releaseDate',
+  );
+  @override
+  late final GeneratedColumn<String> releaseDate = GeneratedColumn<String>(
+    'release_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nextEpisodeMeta = const VerificationMeta(
+    'nextEpisode',
+  );
+  @override
+  late final GeneratedColumn<String> nextEpisode = GeneratedColumn<String>(
+    'next_episode',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastEpisodeMeta = const VerificationMeta(
+    'lastEpisode',
+  );
+  @override
+  late final GeneratedColumn<String> lastEpisode = GeneratedColumn<String>(
+    'last_episode',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _showStatusMeta = const VerificationMeta(
+    'showStatus',
+  );
+  @override
+  late final GeneratedColumn<String> showStatus = GeneratedColumn<String>(
+    'show_status',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _watchSoonRankMeta = const VerificationMeta(
+    'watchSoonRank',
+  );
+  @override
+  late final GeneratedColumn<int> watchSoonRank = GeneratedColumn<int>(
+    'watch_soon_rank',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _progressSeasonMeta = const VerificationMeta(
+    'progressSeason',
+  );
+  @override
+  late final GeneratedColumn<int> progressSeason = GeneratedColumn<int>(
+    'progress_season',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _progressEpisodeMeta = const VerificationMeta(
+    'progressEpisode',
+  );
+  @override
+  late final GeneratedColumn<int> progressEpisode = GeneratedColumn<int>(
+    'progress_episode',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _metadataRefreshedAtMeta =
+      const VerificationMeta('metadataRefreshedAt');
+  @override
+  late final GeneratedColumn<DateTime> metadataRefreshedAt =
+      GeneratedColumn<DateTime>(
+        'metadata_refreshed_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _sourceMeta = const VerificationMeta('source');
   @override
   late final GeneratedColumn<String> source = GeneratedColumn<String>(
@@ -403,6 +491,14 @@ class $EntriesTable extends Entries with TableInfo<$EntriesTable, EntryRow> {
     watchAge,
     rewatchCount,
     watchedSeasons,
+    releaseDate,
+    nextEpisode,
+    lastEpisode,
+    showStatus,
+    watchSoonRank,
+    progressSeason,
+    progressEpisode,
+    metadataRefreshedAt,
     source,
     addedAt,
     updatedAt,
@@ -634,6 +730,75 @@ class $EntriesTable extends Entries with TableInfo<$EntriesTable, EntryRow> {
         ),
       );
     }
+    if (data.containsKey('release_date')) {
+      context.handle(
+        _releaseDateMeta,
+        releaseDate.isAcceptableOrUnknown(
+          data['release_date']!,
+          _releaseDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('next_episode')) {
+      context.handle(
+        _nextEpisodeMeta,
+        nextEpisode.isAcceptableOrUnknown(
+          data['next_episode']!,
+          _nextEpisodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_episode')) {
+      context.handle(
+        _lastEpisodeMeta,
+        lastEpisode.isAcceptableOrUnknown(
+          data['last_episode']!,
+          _lastEpisodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('show_status')) {
+      context.handle(
+        _showStatusMeta,
+        showStatus.isAcceptableOrUnknown(data['show_status']!, _showStatusMeta),
+      );
+    }
+    if (data.containsKey('watch_soon_rank')) {
+      context.handle(
+        _watchSoonRankMeta,
+        watchSoonRank.isAcceptableOrUnknown(
+          data['watch_soon_rank']!,
+          _watchSoonRankMeta,
+        ),
+      );
+    }
+    if (data.containsKey('progress_season')) {
+      context.handle(
+        _progressSeasonMeta,
+        progressSeason.isAcceptableOrUnknown(
+          data['progress_season']!,
+          _progressSeasonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('progress_episode')) {
+      context.handle(
+        _progressEpisodeMeta,
+        progressEpisode.isAcceptableOrUnknown(
+          data['progress_episode']!,
+          _progressEpisodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('metadata_refreshed_at')) {
+      context.handle(
+        _metadataRefreshedAtMeta,
+        metadataRefreshedAt.isAcceptableOrUnknown(
+          data['metadata_refreshed_at']!,
+          _metadataRefreshedAtMeta,
+        ),
+      );
+    }
     if (data.containsKey('source')) {
       context.handle(
         _sourceMeta,
@@ -789,6 +954,38 @@ class $EntriesTable extends Entries with TableInfo<$EntriesTable, EntryRow> {
         DriftSqlType.string,
         data['${effectivePrefix}watched_seasons'],
       ),
+      releaseDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}release_date'],
+      ),
+      nextEpisode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}next_episode'],
+      ),
+      lastEpisode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_episode'],
+      ),
+      showStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}show_status'],
+      ),
+      watchSoonRank: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}watch_soon_rank'],
+      ),
+      progressSeason: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}progress_season'],
+      ),
+      progressEpisode: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}progress_episode'],
+      ),
+      metadataRefreshedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}metadata_refreshed_at'],
+      ),
       source: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}source'],
@@ -843,6 +1040,24 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
   final int? watchAge;
   final int rewatchCount;
   final String? watchedSeasons;
+
+  /// Exact release/first-air date (`YYYY-MM-DD`) for release radar and dates.
+  final String? releaseDate;
+
+  /// TV metadata snapshots: next/last episode json and TMDB show status.
+  final String? nextEpisode;
+  final String? lastEpisode;
+  final String? showStatus;
+
+  /// 0..2 when pinned to the three-title "Watch soon" queue.
+  final int? watchSoonRank;
+
+  /// Current season episode progress (only for TV shows being watched).
+  final int? progressSeason;
+  final int? progressEpisode;
+
+  /// When Up Next metadata (release dates, next episode) was last refreshed.
+  final DateTime? metadataRefreshedAt;
   final String source;
   final DateTime addedAt;
   final DateTime updatedAt;
@@ -877,6 +1092,14 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
     this.watchAge,
     required this.rewatchCount,
     this.watchedSeasons,
+    this.releaseDate,
+    this.nextEpisode,
+    this.lastEpisode,
+    this.showStatus,
+    this.watchSoonRank,
+    this.progressSeason,
+    this.progressEpisode,
+    this.metadataRefreshedAt,
     required this.source,
     required this.addedAt,
     required this.updatedAt,
@@ -945,6 +1168,30 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
     map['rewatch_count'] = Variable<int>(rewatchCount);
     if (!nullToAbsent || watchedSeasons != null) {
       map['watched_seasons'] = Variable<String>(watchedSeasons);
+    }
+    if (!nullToAbsent || releaseDate != null) {
+      map['release_date'] = Variable<String>(releaseDate);
+    }
+    if (!nullToAbsent || nextEpisode != null) {
+      map['next_episode'] = Variable<String>(nextEpisode);
+    }
+    if (!nullToAbsent || lastEpisode != null) {
+      map['last_episode'] = Variable<String>(lastEpisode);
+    }
+    if (!nullToAbsent || showStatus != null) {
+      map['show_status'] = Variable<String>(showStatus);
+    }
+    if (!nullToAbsent || watchSoonRank != null) {
+      map['watch_soon_rank'] = Variable<int>(watchSoonRank);
+    }
+    if (!nullToAbsent || progressSeason != null) {
+      map['progress_season'] = Variable<int>(progressSeason);
+    }
+    if (!nullToAbsent || progressEpisode != null) {
+      map['progress_episode'] = Variable<int>(progressEpisode);
+    }
+    if (!nullToAbsent || metadataRefreshedAt != null) {
+      map['metadata_refreshed_at'] = Variable<DateTime>(metadataRefreshedAt);
     }
     map['source'] = Variable<String>(source);
     map['added_at'] = Variable<DateTime>(addedAt);
@@ -1016,6 +1263,30 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
       watchedSeasons: watchedSeasons == null && nullToAbsent
           ? const Value.absent()
           : Value(watchedSeasons),
+      releaseDate: releaseDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(releaseDate),
+      nextEpisode: nextEpisode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextEpisode),
+      lastEpisode: lastEpisode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastEpisode),
+      showStatus: showStatus == null && nullToAbsent
+          ? const Value.absent()
+          : Value(showStatus),
+      watchSoonRank: watchSoonRank == null && nullToAbsent
+          ? const Value.absent()
+          : Value(watchSoonRank),
+      progressSeason: progressSeason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(progressSeason),
+      progressEpisode: progressEpisode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(progressEpisode),
+      metadataRefreshedAt: metadataRefreshedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(metadataRefreshedAt),
       source: Value(source),
       addedAt: Value(addedAt),
       updatedAt: Value(updatedAt),
@@ -1060,6 +1331,16 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
       watchAge: serializer.fromJson<int?>(json['watchAge']),
       rewatchCount: serializer.fromJson<int>(json['rewatchCount']),
       watchedSeasons: serializer.fromJson<String?>(json['watchedSeasons']),
+      releaseDate: serializer.fromJson<String?>(json['releaseDate']),
+      nextEpisode: serializer.fromJson<String?>(json['nextEpisode']),
+      lastEpisode: serializer.fromJson<String?>(json['lastEpisode']),
+      showStatus: serializer.fromJson<String?>(json['showStatus']),
+      watchSoonRank: serializer.fromJson<int?>(json['watchSoonRank']),
+      progressSeason: serializer.fromJson<int?>(json['progressSeason']),
+      progressEpisode: serializer.fromJson<int?>(json['progressEpisode']),
+      metadataRefreshedAt: serializer.fromJson<DateTime?>(
+        json['metadataRefreshedAt'],
+      ),
       source: serializer.fromJson<String>(json['source']),
       addedAt: serializer.fromJson<DateTime>(json['addedAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -1099,6 +1380,14 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
       'watchAge': serializer.toJson<int?>(watchAge),
       'rewatchCount': serializer.toJson<int>(rewatchCount),
       'watchedSeasons': serializer.toJson<String?>(watchedSeasons),
+      'releaseDate': serializer.toJson<String?>(releaseDate),
+      'nextEpisode': serializer.toJson<String?>(nextEpisode),
+      'lastEpisode': serializer.toJson<String?>(lastEpisode),
+      'showStatus': serializer.toJson<String?>(showStatus),
+      'watchSoonRank': serializer.toJson<int?>(watchSoonRank),
+      'progressSeason': serializer.toJson<int?>(progressSeason),
+      'progressEpisode': serializer.toJson<int?>(progressEpisode),
+      'metadataRefreshedAt': serializer.toJson<DateTime?>(metadataRefreshedAt),
       'source': serializer.toJson<String>(source),
       'addedAt': serializer.toJson<DateTime>(addedAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -1136,6 +1425,14 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
     Value<int?> watchAge = const Value.absent(),
     int? rewatchCount,
     Value<String?> watchedSeasons = const Value.absent(),
+    Value<String?> releaseDate = const Value.absent(),
+    Value<String?> nextEpisode = const Value.absent(),
+    Value<String?> lastEpisode = const Value.absent(),
+    Value<String?> showStatus = const Value.absent(),
+    Value<int?> watchSoonRank = const Value.absent(),
+    Value<int?> progressSeason = const Value.absent(),
+    Value<int?> progressEpisode = const Value.absent(),
+    Value<DateTime?> metadataRefreshedAt = const Value.absent(),
     String? source,
     DateTime? addedAt,
     DateTime? updatedAt,
@@ -1180,6 +1477,22 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
     watchedSeasons: watchedSeasons.present
         ? watchedSeasons.value
         : this.watchedSeasons,
+    releaseDate: releaseDate.present ? releaseDate.value : this.releaseDate,
+    nextEpisode: nextEpisode.present ? nextEpisode.value : this.nextEpisode,
+    lastEpisode: lastEpisode.present ? lastEpisode.value : this.lastEpisode,
+    showStatus: showStatus.present ? showStatus.value : this.showStatus,
+    watchSoonRank: watchSoonRank.present
+        ? watchSoonRank.value
+        : this.watchSoonRank,
+    progressSeason: progressSeason.present
+        ? progressSeason.value
+        : this.progressSeason,
+    progressEpisode: progressEpisode.present
+        ? progressEpisode.value
+        : this.progressEpisode,
+    metadataRefreshedAt: metadataRefreshedAt.present
+        ? metadataRefreshedAt.value
+        : this.metadataRefreshedAt,
     source: source ?? this.source,
     addedAt: addedAt ?? this.addedAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -1238,6 +1551,30 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
       watchedSeasons: data.watchedSeasons.present
           ? data.watchedSeasons.value
           : this.watchedSeasons,
+      releaseDate: data.releaseDate.present
+          ? data.releaseDate.value
+          : this.releaseDate,
+      nextEpisode: data.nextEpisode.present
+          ? data.nextEpisode.value
+          : this.nextEpisode,
+      lastEpisode: data.lastEpisode.present
+          ? data.lastEpisode.value
+          : this.lastEpisode,
+      showStatus: data.showStatus.present
+          ? data.showStatus.value
+          : this.showStatus,
+      watchSoonRank: data.watchSoonRank.present
+          ? data.watchSoonRank.value
+          : this.watchSoonRank,
+      progressSeason: data.progressSeason.present
+          ? data.progressSeason.value
+          : this.progressSeason,
+      progressEpisode: data.progressEpisode.present
+          ? data.progressEpisode.value
+          : this.progressEpisode,
+      metadataRefreshedAt: data.metadataRefreshedAt.present
+          ? data.metadataRefreshedAt.value
+          : this.metadataRefreshedAt,
       source: data.source.present ? data.source.value : this.source,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -1277,6 +1614,14 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
           ..write('watchAge: $watchAge, ')
           ..write('rewatchCount: $rewatchCount, ')
           ..write('watchedSeasons: $watchedSeasons, ')
+          ..write('releaseDate: $releaseDate, ')
+          ..write('nextEpisode: $nextEpisode, ')
+          ..write('lastEpisode: $lastEpisode, ')
+          ..write('showStatus: $showStatus, ')
+          ..write('watchSoonRank: $watchSoonRank, ')
+          ..write('progressSeason: $progressSeason, ')
+          ..write('progressEpisode: $progressEpisode, ')
+          ..write('metadataRefreshedAt: $metadataRefreshedAt, ')
           ..write('source: $source, ')
           ..write('addedAt: $addedAt, ')
           ..write('updatedAt: $updatedAt')
@@ -1316,6 +1661,14 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
     watchAge,
     rewatchCount,
     watchedSeasons,
+    releaseDate,
+    nextEpisode,
+    lastEpisode,
+    showStatus,
+    watchSoonRank,
+    progressSeason,
+    progressEpisode,
+    metadataRefreshedAt,
     source,
     addedAt,
     updatedAt,
@@ -1354,6 +1707,14 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
           other.watchAge == this.watchAge &&
           other.rewatchCount == this.rewatchCount &&
           other.watchedSeasons == this.watchedSeasons &&
+          other.releaseDate == this.releaseDate &&
+          other.nextEpisode == this.nextEpisode &&
+          other.lastEpisode == this.lastEpisode &&
+          other.showStatus == this.showStatus &&
+          other.watchSoonRank == this.watchSoonRank &&
+          other.progressSeason == this.progressSeason &&
+          other.progressEpisode == this.progressEpisode &&
+          other.metadataRefreshedAt == this.metadataRefreshedAt &&
           other.source == this.source &&
           other.addedAt == this.addedAt &&
           other.updatedAt == this.updatedAt);
@@ -1390,6 +1751,14 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
   final Value<int?> watchAge;
   final Value<int> rewatchCount;
   final Value<String?> watchedSeasons;
+  final Value<String?> releaseDate;
+  final Value<String?> nextEpisode;
+  final Value<String?> lastEpisode;
+  final Value<String?> showStatus;
+  final Value<int?> watchSoonRank;
+  final Value<int?> progressSeason;
+  final Value<int?> progressEpisode;
+  final Value<DateTime?> metadataRefreshedAt;
   final Value<String> source;
   final Value<DateTime> addedAt;
   final Value<DateTime> updatedAt;
@@ -1424,6 +1793,14 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
     this.watchAge = const Value.absent(),
     this.rewatchCount = const Value.absent(),
     this.watchedSeasons = const Value.absent(),
+    this.releaseDate = const Value.absent(),
+    this.nextEpisode = const Value.absent(),
+    this.lastEpisode = const Value.absent(),
+    this.showStatus = const Value.absent(),
+    this.watchSoonRank = const Value.absent(),
+    this.progressSeason = const Value.absent(),
+    this.progressEpisode = const Value.absent(),
+    this.metadataRefreshedAt = const Value.absent(),
     this.source = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -1459,6 +1836,14 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
     this.watchAge = const Value.absent(),
     this.rewatchCount = const Value.absent(),
     this.watchedSeasons = const Value.absent(),
+    this.releaseDate = const Value.absent(),
+    this.nextEpisode = const Value.absent(),
+    this.lastEpisode = const Value.absent(),
+    this.showStatus = const Value.absent(),
+    this.watchSoonRank = const Value.absent(),
+    this.progressSeason = const Value.absent(),
+    this.progressEpisode = const Value.absent(),
+    this.metadataRefreshedAt = const Value.absent(),
     this.source = const Value.absent(),
     required DateTime addedAt,
     required DateTime updatedAt,
@@ -1499,6 +1884,14 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
     Expression<int>? watchAge,
     Expression<int>? rewatchCount,
     Expression<String>? watchedSeasons,
+    Expression<String>? releaseDate,
+    Expression<String>? nextEpisode,
+    Expression<String>? lastEpisode,
+    Expression<String>? showStatus,
+    Expression<int>? watchSoonRank,
+    Expression<int>? progressSeason,
+    Expression<int>? progressEpisode,
+    Expression<DateTime>? metadataRefreshedAt,
     Expression<String>? source,
     Expression<DateTime>? addedAt,
     Expression<DateTime>? updatedAt,
@@ -1535,6 +1928,15 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
       if (watchAge != null) 'watch_age': watchAge,
       if (rewatchCount != null) 'rewatch_count': rewatchCount,
       if (watchedSeasons != null) 'watched_seasons': watchedSeasons,
+      if (releaseDate != null) 'release_date': releaseDate,
+      if (nextEpisode != null) 'next_episode': nextEpisode,
+      if (lastEpisode != null) 'last_episode': lastEpisode,
+      if (showStatus != null) 'show_status': showStatus,
+      if (watchSoonRank != null) 'watch_soon_rank': watchSoonRank,
+      if (progressSeason != null) 'progress_season': progressSeason,
+      if (progressEpisode != null) 'progress_episode': progressEpisode,
+      if (metadataRefreshedAt != null)
+        'metadata_refreshed_at': metadataRefreshedAt,
       if (source != null) 'source': source,
       if (addedAt != null) 'added_at': addedAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -1572,6 +1974,14 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
     Value<int?>? watchAge,
     Value<int>? rewatchCount,
     Value<String?>? watchedSeasons,
+    Value<String?>? releaseDate,
+    Value<String?>? nextEpisode,
+    Value<String?>? lastEpisode,
+    Value<String?>? showStatus,
+    Value<int?>? watchSoonRank,
+    Value<int?>? progressSeason,
+    Value<int?>? progressEpisode,
+    Value<DateTime?>? metadataRefreshedAt,
     Value<String>? source,
     Value<DateTime>? addedAt,
     Value<DateTime>? updatedAt,
@@ -1607,6 +2017,14 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
       watchAge: watchAge ?? this.watchAge,
       rewatchCount: rewatchCount ?? this.rewatchCount,
       watchedSeasons: watchedSeasons ?? this.watchedSeasons,
+      releaseDate: releaseDate ?? this.releaseDate,
+      nextEpisode: nextEpisode ?? this.nextEpisode,
+      lastEpisode: lastEpisode ?? this.lastEpisode,
+      showStatus: showStatus ?? this.showStatus,
+      watchSoonRank: watchSoonRank ?? this.watchSoonRank,
+      progressSeason: progressSeason ?? this.progressSeason,
+      progressEpisode: progressEpisode ?? this.progressEpisode,
+      metadataRefreshedAt: metadataRefreshedAt ?? this.metadataRefreshedAt,
       source: source ?? this.source,
       addedAt: addedAt ?? this.addedAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -1708,6 +2126,32 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
     if (watchedSeasons.present) {
       map['watched_seasons'] = Variable<String>(watchedSeasons.value);
     }
+    if (releaseDate.present) {
+      map['release_date'] = Variable<String>(releaseDate.value);
+    }
+    if (nextEpisode.present) {
+      map['next_episode'] = Variable<String>(nextEpisode.value);
+    }
+    if (lastEpisode.present) {
+      map['last_episode'] = Variable<String>(lastEpisode.value);
+    }
+    if (showStatus.present) {
+      map['show_status'] = Variable<String>(showStatus.value);
+    }
+    if (watchSoonRank.present) {
+      map['watch_soon_rank'] = Variable<int>(watchSoonRank.value);
+    }
+    if (progressSeason.present) {
+      map['progress_season'] = Variable<int>(progressSeason.value);
+    }
+    if (progressEpisode.present) {
+      map['progress_episode'] = Variable<int>(progressEpisode.value);
+    }
+    if (metadataRefreshedAt.present) {
+      map['metadata_refreshed_at'] = Variable<DateTime>(
+        metadataRefreshedAt.value,
+      );
+    }
     if (source.present) {
       map['source'] = Variable<String>(source.value);
     }
@@ -1753,6 +2197,14 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
           ..write('watchAge: $watchAge, ')
           ..write('rewatchCount: $rewatchCount, ')
           ..write('watchedSeasons: $watchedSeasons, ')
+          ..write('releaseDate: $releaseDate, ')
+          ..write('nextEpisode: $nextEpisode, ')
+          ..write('lastEpisode: $lastEpisode, ')
+          ..write('showStatus: $showStatus, ')
+          ..write('watchSoonRank: $watchSoonRank, ')
+          ..write('progressSeason: $progressSeason, ')
+          ..write('progressEpisode: $progressEpisode, ')
+          ..write('metadataRefreshedAt: $metadataRefreshedAt, ')
           ..write('source: $source, ')
           ..write('addedAt: $addedAt, ')
           ..write('updatedAt: $updatedAt')
@@ -2587,6 +3039,14 @@ typedef $$EntriesTableCreateCompanionBuilder =
       Value<int?> watchAge,
       Value<int> rewatchCount,
       Value<String?> watchedSeasons,
+      Value<String?> releaseDate,
+      Value<String?> nextEpisode,
+      Value<String?> lastEpisode,
+      Value<String?> showStatus,
+      Value<int?> watchSoonRank,
+      Value<int?> progressSeason,
+      Value<int?> progressEpisode,
+      Value<DateTime?> metadataRefreshedAt,
       Value<String> source,
       required DateTime addedAt,
       required DateTime updatedAt,
@@ -2623,6 +3083,14 @@ typedef $$EntriesTableUpdateCompanionBuilder =
       Value<int?> watchAge,
       Value<int> rewatchCount,
       Value<String?> watchedSeasons,
+      Value<String?> releaseDate,
+      Value<String?> nextEpisode,
+      Value<String?> lastEpisode,
+      Value<String?> showStatus,
+      Value<int?> watchSoonRank,
+      Value<int?> progressSeason,
+      Value<int?> progressEpisode,
+      Value<DateTime?> metadataRefreshedAt,
       Value<String> source,
       Value<DateTime> addedAt,
       Value<DateTime> updatedAt,
@@ -2784,6 +3252,46 @@ class $$EntriesTableFilterComposer
 
   ColumnFilters<String> get watchedSeasons => $composableBuilder(
     column: $table.watchedSeasons,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get releaseDate => $composableBuilder(
+    column: $table.releaseDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nextEpisode => $composableBuilder(
+    column: $table.nextEpisode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastEpisode => $composableBuilder(
+    column: $table.lastEpisode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get showStatus => $composableBuilder(
+    column: $table.showStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get watchSoonRank => $composableBuilder(
+    column: $table.watchSoonRank,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get progressSeason => $composableBuilder(
+    column: $table.progressSeason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get progressEpisode => $composableBuilder(
+    column: $table.progressEpisode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get metadataRefreshedAt => $composableBuilder(
+    column: $table.metadataRefreshedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2962,6 +3470,46 @@ class $$EntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get releaseDate => $composableBuilder(
+    column: $table.releaseDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nextEpisode => $composableBuilder(
+    column: $table.nextEpisode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastEpisode => $composableBuilder(
+    column: $table.lastEpisode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get showStatus => $composableBuilder(
+    column: $table.showStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get watchSoonRank => $composableBuilder(
+    column: $table.watchSoonRank,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get progressSeason => $composableBuilder(
+    column: $table.progressSeason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get progressEpisode => $composableBuilder(
+    column: $table.progressEpisode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get metadataRefreshedAt => $composableBuilder(
+    column: $table.metadataRefreshedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get source => $composableBuilder(
     column: $table.source,
     builder: (column) => ColumnOrderings(column),
@@ -3099,6 +3647,46 @@ class $$EntriesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get releaseDate => $composableBuilder(
+    column: $table.releaseDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get nextEpisode => $composableBuilder(
+    column: $table.nextEpisode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastEpisode => $composableBuilder(
+    column: $table.lastEpisode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get showStatus => $composableBuilder(
+    column: $table.showStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get watchSoonRank => $composableBuilder(
+    column: $table.watchSoonRank,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get progressSeason => $composableBuilder(
+    column: $table.progressSeason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get progressEpisode => $composableBuilder(
+    column: $table.progressEpisode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get metadataRefreshedAt => $composableBuilder(
+    column: $table.metadataRefreshedAt,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get source =>
       $composableBuilder(column: $table.source, builder: (column) => column);
 
@@ -3167,6 +3755,14 @@ class $$EntriesTableTableManager
                 Value<int?> watchAge = const Value.absent(),
                 Value<int> rewatchCount = const Value.absent(),
                 Value<String?> watchedSeasons = const Value.absent(),
+                Value<String?> releaseDate = const Value.absent(),
+                Value<String?> nextEpisode = const Value.absent(),
+                Value<String?> lastEpisode = const Value.absent(),
+                Value<String?> showStatus = const Value.absent(),
+                Value<int?> watchSoonRank = const Value.absent(),
+                Value<int?> progressSeason = const Value.absent(),
+                Value<int?> progressEpisode = const Value.absent(),
+                Value<DateTime?> metadataRefreshedAt = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<DateTime> addedAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -3201,6 +3797,14 @@ class $$EntriesTableTableManager
                 watchAge: watchAge,
                 rewatchCount: rewatchCount,
                 watchedSeasons: watchedSeasons,
+                releaseDate: releaseDate,
+                nextEpisode: nextEpisode,
+                lastEpisode: lastEpisode,
+                showStatus: showStatus,
+                watchSoonRank: watchSoonRank,
+                progressSeason: progressSeason,
+                progressEpisode: progressEpisode,
+                metadataRefreshedAt: metadataRefreshedAt,
                 source: source,
                 addedAt: addedAt,
                 updatedAt: updatedAt,
@@ -3237,6 +3841,14 @@ class $$EntriesTableTableManager
                 Value<int?> watchAge = const Value.absent(),
                 Value<int> rewatchCount = const Value.absent(),
                 Value<String?> watchedSeasons = const Value.absent(),
+                Value<String?> releaseDate = const Value.absent(),
+                Value<String?> nextEpisode = const Value.absent(),
+                Value<String?> lastEpisode = const Value.absent(),
+                Value<String?> showStatus = const Value.absent(),
+                Value<int?> watchSoonRank = const Value.absent(),
+                Value<int?> progressSeason = const Value.absent(),
+                Value<int?> progressEpisode = const Value.absent(),
+                Value<DateTime?> metadataRefreshedAt = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 required DateTime addedAt,
                 required DateTime updatedAt,
@@ -3271,6 +3883,14 @@ class $$EntriesTableTableManager
                 watchAge: watchAge,
                 rewatchCount: rewatchCount,
                 watchedSeasons: watchedSeasons,
+                releaseDate: releaseDate,
+                nextEpisode: nextEpisode,
+                lastEpisode: lastEpisode,
+                showStatus: showStatus,
+                watchSoonRank: watchSoonRank,
+                progressSeason: progressSeason,
+                progressEpisode: progressEpisode,
+                metadataRefreshedAt: metadataRefreshedAt,
                 source: source,
                 addedAt: addedAt,
                 updatedAt: updatedAt,

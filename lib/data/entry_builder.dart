@@ -15,6 +15,7 @@ LibraryEntry buildEntryFromDetails(
   int rewatchCount = 0,
   List<int>? watchedSeasons,
   DateTime? now,
+  DateTime? metadataRefreshedAt,
 }) {
   final timestamp = now ?? DateTime.now();
   final summary = details.summary;
@@ -60,6 +61,11 @@ LibraryEntry buildEntryFromDetails(
         summary.mediaType == MediaType.tv && status == EntryStatus.watched
         ? watchedSeasons
         : null,
+    releaseDate: details.releaseDateFor(region),
+    nextEpisode: details.nextEpisodeToAir?.toDomain(),
+    lastEpisode: details.lastEpisodeToAir?.toDomain(),
+    showStatus: details.status,
+    metadataRefreshedAt: metadataRefreshedAt ?? timestamp,
     source: source,
     addedAt: timestamp,
     updatedAt: timestamp,
@@ -132,7 +138,9 @@ LibraryEntry enrichEntryWithDetails(
   LibraryEntry entry,
   TmdbDetails details, {
   String region = 'US',
+  DateTime? refreshedAt,
 }) {
+  final refreshed = refreshedAt ?? DateTime.now();
   final fresh = buildEntryFromDetails(
     details,
     status: entry.status,
@@ -146,6 +154,7 @@ LibraryEntry enrichEntryWithDetails(
     rewatchCount: entry.rewatchCount,
     watchedSeasons: entry.watchedSeasons,
     now: entry.addedAt,
+    metadataRefreshedAt: refreshed,
   );
   return fresh.copyWith(
     id: entry.id,
@@ -158,6 +167,13 @@ LibraryEntry enrichEntryWithDetails(
     clearWatchDate: entry.watchYear == null && entry.watchAge == null,
     watchedSeasons: entry.watchedSeasons,
     clearWatchedSeasons: entry.watchedSeasons == null,
+    watchSoonRank: entry.watchSoonRank,
+    clearWatchSoonRank: entry.watchSoonRank == null,
+    progressSeason: entry.progressSeason,
+    progressEpisode: entry.progressEpisode,
+    clearProgress:
+        entry.progressSeason == null && entry.progressEpisode == null,
+    metadataRefreshedAt: refreshed,
     addedAt: entry.addedAt,
     updatedAt: entry.updatedAt,
     source: entry.source,

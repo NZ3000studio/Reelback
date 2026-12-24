@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 
-/// Bottom-navigation shell with four tabs: For You, Library, Watchlist, Me.
+/// Bottom-navigation shell with four tabs: For You, Library, Up Next, Me.
 class HomeShell extends StatelessWidget {
   const HomeShell({super.key, required this.navigationShell});
 
@@ -41,9 +41,9 @@ class HomeShell extends StatelessWidget {
               label: 'Library',
             ),
             NavigationDestination(
-              icon: Icon(Icons.bookmark_outline_rounded),
-              selectedIcon: Icon(Icons.bookmark_rounded),
-              label: 'Watchlist',
+              icon: Icon(Icons.upcoming_outlined),
+              selectedIcon: Icon(Icons.upcoming_rounded),
+              label: 'Up Next',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),

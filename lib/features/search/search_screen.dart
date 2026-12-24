@@ -9,6 +9,7 @@ import '../../core/widgets/common.dart';
 import '../../data/tmdb/tmdb_client.dart';
 import '../../data/tmdb/tmdb_models.dart';
 import '../../domain/models.dart';
+import '../../state/library_actions.dart';
 import '../../state/providers.dart';
 
 /// Manual TMDB search. Used to add titles to the library and mark them watched
@@ -35,6 +36,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   bool _loadingMore = false;
   String? _error;
   int _requestId = 0;
+  final Map<String, EntryStatus> _savedStatus = <String, EntryStatus>{};
 
   @override
   void dispose() {
@@ -109,6 +111,49 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         _loading = false;
         _results = const <TmdbTitle>[];
       });
+    }
+  }
+
+  Future<void> _addFromSearch(TmdbTitle title, EntryStatus status) async {
+    final actions = ref.read(libraryActionsProvider);
+    final key = title.key;
+    final previous = await ref
+        .read(libraryRepositoryProvider)
+        .byKey(title.id, title.mediaType);
+    try {
+      if (status == EntryStatus.watched) {
+        await actions.markWatchedFromSummary(title, source: 'manual');
+      } else {
+        await actions.markWantFromSummary(title, source: 'manual');
+      }
+      if (!mounted) return;
+      setState(() => _savedStatus[key] = status);
+      unawaited(triggerEnrichment(ref));
+      showAppSnackBar(
+        context,
+        status == EntryStatus.watched
+            ? 'Added “${title.title}” to your library'
+            : 'Added “${title.title}” to your watchlist',
+        actionLabel: 'Undo',
+        onAction: () async {
+          await actions.restore(
+            previous,
+            tmdbId: title.id,
+            mediaType: title.mediaType,
+          );
+          if (!mounted) return;
+          setState(() {
+            if (previous == null) {
+              _savedStatus.remove(key);
+            } else {
+              _savedStatus[key] = previous.status;
+            }
+          });
+        },
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showAppSnackBar(context, 'Could not save that. Please try again.');
     }
   }
 
@@ -231,7 +276,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         icon: Icons.travel_explore_rounded,
         title: 'Find something you watched',
         message:
-            'Search TMDB for any movie or TV show, open it and mark it as watched. It lands in your Library right away.',
+            'Search TMDB for any movie or TV show and tap Watched to add it by hand — or open it for ratings, seasons and notes.',
       );
     }
     if (_loading) {
@@ -321,12 +366,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         final title = _results[index];
         return _SearchResultTile(
           title: title,
+          savedStatus: _savedStatus[title.key],
           onTap: () => openTitle(
             context,
             mediaType: title.mediaType,
             tmdbId: title.id,
             posterPath: title.posterPath,
           ),
+          onWatched: () => _addFromSearch(title, EntryStatus.watched),
+          onWant: () => _addFromSearch(title, EntryStatus.want),
         );
       },
     );
@@ -361,10 +409,19 @@ class _TypePill extends StatelessWidget {
 }
 
 class _SearchResultTile extends StatelessWidget {
-  const _SearchResultTile({required this.title, required this.onTap});
+  const _SearchResultTile({
+    required this.title,
+    required this.onTap,
+    required this.onWatched,
+    required this.onWant,
+    this.savedStatus,
+  });
 
   final TmdbTitle title;
   final VoidCallback onTap;
+  final VoidCallback onWatched;
+  final VoidCallback onWant;
+  final EntryStatus? savedStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -418,6 +475,51 @@ class _SearchResultTile extends StatelessWidget {
                     ),
                   ),
                 ],
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: <Widget>[
+                    FilledButton.tonalIcon(
+                      key: Key(
+                        'search-watched-${title.mediaType.key}-${title.id}',
+                      ),
+                      onPressed: savedStatus == EntryStatus.watched
+                          ? null
+                          : onWatched,
+                      icon: Icon(
+                        savedStatus == EntryStatus.watched
+                            ? Icons.check_circle_rounded
+                            : Icons.check_circle_outline_rounded,
+                        size: 18,
+                      ),
+                      label: const Text('Watched'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, AppSpacing.touch),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: Key(
+                        'search-want-${title.mediaType.key}-${title.id}',
+                      ),
+                      onPressed: savedStatus == EntryStatus.want
+                          ? null
+                          : onWant,
+                      icon: Icon(
+                        savedStatus == EntryStatus.want
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                        size: 18,
+                      ),
+                      label: const Text('Watchlist'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, AppSpacing.touch),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

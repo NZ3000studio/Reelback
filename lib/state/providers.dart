@@ -18,6 +18,7 @@ import '../domain/life_in_movies.dart';
 import '../domain/models.dart';
 import '../domain/taste.dart';
 import '../domain/unfinished.dart';
+import '../domain/up_next.dart';
 import 'auth.dart';
 
 /// The single on-device SQLite database.
@@ -173,6 +174,24 @@ final watchlistEntriesProvider = StreamProvider<List<LibraryEntry>>((ref) {
   return ref.watch(libraryRepositoryProvider).watchByStatus(EntryStatus.want);
 });
 
+/// Pinned "Watch soon" queue (max 3, in user order).
+final watchSoonEntriesProvider = Provider<List<LibraryEntry>>((ref) {
+  final entries = ref.watch(allEntriesProvider).value ?? const <LibraryEntry>[];
+  return watchSoonEntries(entries);
+});
+
+/// TV shows in progress or caught up waiting for a new episode.
+final continueWatchingProvider = Provider<List<ContinueWatchingItem>>((ref) {
+  final entries = ref.watch(allEntriesProvider).value ?? const <LibraryEntry>[];
+  return buildContinueWatching(entries);
+});
+
+/// Personal release radar grouped by proximity.
+final comingSoonProvider = Provider<List<ComingSoonItem>>((ref) {
+  final entries = ref.watch(allEntriesProvider).value ?? const <LibraryEntry>[];
+  return buildComingSoon(entries);
+});
+
 typedef EntryKey = ({int tmdbId, MediaType mediaType});
 
 /// Live entry for one title (null when not answered yet).
@@ -284,6 +303,17 @@ final missingCollectionsProvider = FutureProvider<List<MissingCollection>>((
   }
   return buildMissingCollections(entries: entries, collections: collections);
 });
+
+/// Refreshes release dates and next-episode info in the background. Cached
+/// entries stay on screen while this runs; network failures are silent.
+Future<int> refreshUpNextMetadata(WidgetRef ref, {bool force = false}) {
+  final region =
+      ref.read(appSettingsProvider).value?.profile.countryCode ?? 'US';
+  return ref
+      .read(enrichmentServiceProvider)
+      .refreshUpNext(region: region, force: force)
+      .catchError((Object _) => 0);
+}
 
 /// Kicks off background enrichment of entries missing metadata. Call after
 /// marking watched in bulk (onboarding, feed, import).

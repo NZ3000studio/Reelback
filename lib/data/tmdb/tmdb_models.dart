@@ -271,6 +271,83 @@ class TmdbVideo {
   Uri get youtubeUri => Uri.parse('https://www.youtube.com/watch?v=$key');
 }
 
+class TmdbEpisode {
+  const TmdbEpisode({
+    required this.seasonNumber,
+    required this.episodeNumber,
+    this.name = '',
+    this.airDate,
+    this.overview,
+    this.runtime,
+    this.stillPath,
+  });
+
+  factory TmdbEpisode.fromJson(Map<String, dynamic> json) {
+    return TmdbEpisode(
+      seasonNumber: _int(json['season_number']),
+      episodeNumber: _int(json['episode_number']),
+      name: json['name']?.toString() ?? '',
+      airDate: _strOrNull(json['air_date']),
+      overview: _strOrNull(json['overview']),
+      runtime: _intOrNull(json['runtime']),
+      stillPath: _strOrNull(json['still_path']),
+    );
+  }
+
+  final int seasonNumber;
+  final int episodeNumber;
+  final String name;
+  final String? airDate;
+  final String? overview;
+  final int? runtime;
+  final String? stillPath;
+
+  EpisodeInfo toDomain() => EpisodeInfo(
+    seasonNumber: seasonNumber,
+    episodeNumber: episodeNumber,
+    name: name,
+    airDate: airDate,
+    overview: overview,
+    runtime: runtime,
+    stillPath: stillPath,
+  );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'season_number': seasonNumber,
+    'episode_number': episodeNumber,
+    'name': name,
+    'air_date': airDate,
+    'overview': overview,
+    'runtime': runtime,
+    'still_path': stillPath,
+  };
+}
+
+/// One regional release date entry from TMDB's `release_dates` payload.
+class TmdbReleaseDate {
+  const TmdbReleaseDate({
+    required this.country,
+    required this.date,
+    this.type = 0,
+    this.note,
+  });
+
+  final String country;
+  final String date;
+
+  /// TMDB release type: 1 premiere, 2 limited theatrical, 3 theatrical,
+  /// 4 digital, 5 physical, 6 TV.
+  final int type;
+  final String? note;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'iso_3166_1': country,
+    'release_date': date,
+    'type': type,
+    'note': note,
+  };
+}
+
 class TmdbWatchProvider {
   const TmdbWatchProvider({
     required this.id,
@@ -471,6 +548,10 @@ class TmdbDetails {
     this.trailer,
     this.imdbId,
     this.providersByCountry = const <String, TmdbProviderGroup>{},
+    this.nextEpisodeToAir,
+    this.lastEpisodeToAir,
+    this.inProduction = false,
+    this.releaseDatesByCountry = const <String, List<TmdbReleaseDate>>{},
   });
 
   factory TmdbDetails.fromJson(Map<String, dynamic> json, MediaType type) {
@@ -544,6 +625,44 @@ class TmdbDetails {
       }
     });
 
+    TmdbEpisode? parseEpisode(Object? raw) {
+      if (raw is! Map) return null;
+      final map = _map(raw);
+      final season = _intOrNull(map['season_number']);
+      final episode = _intOrNull(map['episode_number']);
+      if (season == null || episode == null || season <= 0 || episode <= 0) {
+        return null;
+      }
+      return TmdbEpisode.fromJson(map);
+    }
+
+    final releaseDates = <String, List<TmdbReleaseDate>>{};
+    final releaseResults = _map(json['release_dates'])['results'];
+    if (releaseResults is List) {
+      for (final item in releaseResults.whereType<Map>()) {
+        final country = item['iso_3166_1']?.toString().toUpperCase();
+        final dates = item['release_dates'];
+        if (country == null || country.isEmpty || dates is! List) continue;
+        final parsed = <TmdbReleaseDate>[];
+        for (final dateItem in dates.whereType<Map>()) {
+          final date = _strOrNull(dateItem['release_date']);
+          if (date == null || date.length < 10) continue;
+          parsed.add(
+            TmdbReleaseDate(
+              country: country,
+              date: date,
+              type: _int(dateItem['type']),
+              note: _strOrNull(dateItem['note']),
+            ),
+          );
+        }
+        if (parsed.isNotEmpty) {
+          parsed.sort((a, b) => a.date.compareTo(b.date));
+          releaseDates[country] = parsed;
+        }
+      }
+    }
+
     return TmdbDetails(
       summary: summary,
       tagline: _strOrNull(json['tagline']),
@@ -564,6 +683,10 @@ class TmdbDetails {
       trailer: trailer,
       imdbId: _strOrNull(externalIds['imdb_id']),
       providersByCountry: providers,
+      nextEpisodeToAir: parseEpisode(json['next_episode_to_air']),
+      lastEpisodeToAir: parseEpisode(json['last_episode_to_air']),
+      inProduction: json['in_production'] == true,
+      releaseDatesByCountry: releaseDates,
     );
   }
 
@@ -586,6 +709,10 @@ class TmdbDetails {
   final TmdbVideo? trailer;
   final String? imdbId;
   final Map<String, TmdbProviderGroup> providersByCountry;
+  final TmdbEpisode? nextEpisodeToAir;
+  final TmdbEpisode? lastEpisodeToAir;
+  final bool inProduction;
+  final Map<String, List<TmdbReleaseDate>> releaseDatesByCountry;
 
   List<String> get genreNames => genres.map((g) => g.name).toList();
 
@@ -597,6 +724,17 @@ class TmdbDetails {
     final exact = providersByCountry[countryCode.toUpperCase()];
     if (exact != null) return exact;
     return null;
+  }
+
+  /// Release date for a country when TMDB has regional release info; falls
+  /// back to the title's primary release/first-air date.
+  String? releaseDateFor(String countryCode) {
+    final dates = releaseDatesByCountry[countryCode.toUpperCase()];
+    if (dates == null || dates.isEmpty) return summary.releaseDate;
+    final wide = dates.where((d) => d.type >= 2 && d.type <= 5).toList();
+    final pool = wide.isNotEmpty ? wide : dates;
+    pool.sort((a, b) => a.date.compareTo(b.date));
+    return pool.first.date;
   }
 
   /// Cache-preserving serialisation of what we parsed (used for lightweight
@@ -664,6 +802,19 @@ class TmdbDetails {
       'results': providersByCountry.map(
         (country, group) => MapEntry(country, group.toJson()),
       ),
+    },
+    'next_episode_to_air': nextEpisodeToAir?.toJson(),
+    'last_episode_to_air': lastEpisodeToAir?.toJson(),
+    'in_production': inProduction,
+    'release_dates': <String, dynamic>{
+      'results': releaseDatesByCountry.entries
+          .map(
+            (entry) => <String, dynamic>{
+              'iso_3166_1': entry.key,
+              'release_dates': entry.value.map((d) => d.toJson()).toList(),
+            },
+          )
+          .toList(),
     },
   };
 }

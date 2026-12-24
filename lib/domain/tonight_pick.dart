@@ -92,7 +92,7 @@ enum TonightMood {
   };
 }
 
-/// Available time slots shown on the Watchlist screen.
+/// Available time slots shown on Up Next.
 const List<int> tonightTimeOptions = <int>[30, 60, 90, 120, 180];
 
 String tonightTimeLabel(int minutes) {
@@ -178,7 +178,17 @@ TonightSuggestion? pickTonight(
     final tightBonus = runtime > 0 && runtime <= availableMinutes
         ? (runtime / availableMinutes) * 0.25
         : 0.0;
-    return moodScore + timeBonus + ratingBonus + lovedBonus + tightBonus;
+    // The tiny "Watch soon" queue is the user's explicit tonight shortlist.
+    final queueRank = entry.watchSoonRank;
+    final queueBonus = queueRank == null
+        ? 0.0
+        : 1000.0 - queueRank.clamp(0, 2) * 10.0;
+    return moodScore +
+        timeBonus +
+        ratingBonus +
+        lovedBonus +
+        tightBonus +
+        queueBonus;
   }
 
   bool hasMoodMatch(LibraryEntry entry) => moodMatches(entry) > 0;
@@ -226,6 +236,9 @@ TonightSuggestion? pickTonight(
   final runtime = chosen.runtime;
 
   final parts = <String>[];
+  if (chosen.watchSoonRank != null) {
+    parts.add('From your Watch soon queue');
+  }
   if (runtime != null && runtime > 0) {
     final lengthLabel = chosen.mediaType == MediaType.tv
         ? '${runtime}m episodes'

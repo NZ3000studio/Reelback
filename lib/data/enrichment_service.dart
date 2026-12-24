@@ -57,6 +57,80 @@ class EnrichmentService {
     }
   }
 
+  /// Background refresh for time-sensitive Up Next metadata: release dates
+  /// for watchlisted titles and next-episode/season info for TV shows the user
+  /// watches. Skips entries refreshed within [maxAge] unless [force] is set.
+  /// Cached library data stays visible the whole time; failures are silent.
+  Future<int> refreshUpNext({
+    required String region,
+    Duration maxAge = const Duration(hours: 12),
+    bool force = false,
+  }) async {
+    if (_running) return 0;
+    final future = _runUpNext(region, maxAge: maxAge, force: force);
+    _current = future.then((_) {});
+    return future;
+  }
+
+  Future<int> _runUpNext(
+    String region, {
+    required Duration maxAge,
+    required bool force,
+  }) async {
+    _running = true;
+    try {
+      final now = DateTime.now();
+      final all = await library.all();
+      final targets = all
+          .where((entry) {
+            if (entry.status == EntryStatus.want) return true;
+            if (entry.status != EntryStatus.watched) return false;
+            if (entry.mediaType != MediaType.tv) return false;
+            if (entry.hasExplicitSeasons || entry.nextEpisode != null) {
+              return true;
+            }
+            final status = entry.showStatus?.toLowerCase();
+            return status == 'returning series' ||
+                status == 'in production' ||
+                status == 'planned';
+          })
+          .toList(growable: false);
+
+      var refreshed = 0;
+      for (final entry in targets) {
+        if (!force) {
+          final last = entry.metadataRefreshedAt;
+          if (last != null && now.difference(last) < maxAge) continue;
+        }
+        try {
+          final details = await tmdb.details(
+            entry.mediaType,
+            entry.tmdbId,
+            forceRefresh: true,
+          );
+          await library.save(
+            enrichEntryWithDetails(
+              entry,
+              details,
+              region: region,
+              refreshedAt: now,
+            ),
+          );
+          refreshed++;
+        } on TmdbException catch (error) {
+          if (error.isNetwork || error.isUnauthorized || error.isRateLimited) {
+            break;
+          }
+        } catch (_) {
+          // Skip a single malformed entry and keep refreshing the rest.
+        }
+      }
+      return refreshed;
+    } finally {
+      _running = false;
+    }
+  }
+
   /// Force-refreshes metadata for every watched or watchlisted entry from
   /// TMDB (used by Settings -> Refresh metadata). Returns how many entries
   /// were refreshed before stopping; network/auth failures stop early.
