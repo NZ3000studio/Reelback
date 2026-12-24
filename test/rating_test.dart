@@ -63,6 +63,15 @@ void main() {
     await tester.pump();
     expect(find.text('7/10'), findsOneWidget);
     expect(
+      find.descendant(
+        of: find.byKey(const Key('rating-score')),
+        matching: find.byType(AnimatedSwitcher),
+      ),
+      findsOneWidget,
+      reason: 'each score number animates into place',
+    );
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(
       saves,
       0,
       reason: 'dragging should not write every intermediate step',

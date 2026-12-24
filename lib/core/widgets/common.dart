@@ -542,8 +542,10 @@ class _TenPointRatingState extends State<TenPointRating> {
           ),
         ),
         const SizedBox(width: AppSpacing.xs),
-        Container(
+        AnimatedContainer(
           key: const Key('rating-score'),
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
           constraints: const BoxConstraints(minWidth: 46),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
@@ -555,12 +557,39 @@ class _TenPointRatingState extends State<TenPointRating> {
               ),
             ),
           ),
-          child: Text(
-            score == null || score == 0 ? '–/10' : '$score/10',
-            textAlign: TextAlign.center,
-            style: texts.labelMedium?.copyWith(
-              color: score == null || score == 0 ? tokens.muted : tokens.accent,
-              fontWeight: FontWeight.w700,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 190),
+            switchInCurve: Curves.easeOutBack,
+            switchOutCurve: Curves.easeIn,
+            transitionBuilder: (child, animation) {
+              final scale = Tween<double>(
+                begin: 0.55,
+                end: 1,
+              ).animate(animation);
+              final slide = Tween<Offset>(
+                begin: const Offset(0, 0.35),
+                end: Offset.zero,
+              ).animate(animation);
+              return FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(
+                  scale: scale,
+                  child: SlideTransition(position: slide, child: child),
+                ),
+              );
+            },
+            child: Text(
+              score == null || score == 0 ? '–/10' : '$score/10',
+              key: ValueKey<String>(
+                score == null || score == 0 ? 'unrated' : '$score',
+              ),
+              textAlign: TextAlign.center,
+              style: texts.labelMedium?.copyWith(
+                color: score == null || score == 0
+                    ? tokens.muted
+                    : tokens.accent,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ),

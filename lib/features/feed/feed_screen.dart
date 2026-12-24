@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -59,9 +60,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   bool _showHints = true;
   Timer? _quickTimer;
   Timer? _noticeTimer;
+  Timer? _heartTimer;
   String? _quickKey;
   _FeedNotice? _notice;
   int _noticeId = 0;
+  bool _quickExpanded = false;
+  bool _noticeExpanded = false;
+  Offset? _doubleTapPoint;
+  Offset? _heartAt;
+  int _heartId = 0;
 
   bool get _dragging => _drag != Offset.zero;
 
@@ -69,6 +76,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   void dispose() {
     _quickTimer?.cancel();
     _noticeTimer?.cancel();
+    _heartTimer?.cancel();
     super.dispose();
   }
 
@@ -80,11 +88,31 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     });
   }
 
+  void _dismissQuick() {
+    _quickTimer?.cancel();
+    _quickExpanded = false;
+    ref.read(feedControllerProvider.notifier).dismissQuickPanel();
+  }
+
+  void _expandQuick() {
+    HapticFeedback.selectionClick();
+    setState(() => _quickExpanded = true);
+  }
+
+  void _expandNotice() {
+    if (_notice == null) return;
+    HapticFeedback.selectionClick();
+    setState(() => _noticeExpanded = true);
+  }
+
   void _hideNotice() {
     _noticeTimer?.cancel();
     _noticeTimer = null;
     if (_notice == null || !mounted) return;
-    setState(() => _notice = null);
+    setState(() {
+      _notice = null;
+      _noticeExpanded = false;
+    });
   }
 
   void _showNotice(
@@ -105,11 +133,37 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         icon: icon,
         color: color,
       );
+      _noticeExpanded = false;
     });
-    _noticeTimer = Timer(const Duration(seconds: 5), () {
+    _noticeTimer = Timer(const Duration(seconds: 8), () {
       if (!mounted) return;
       _hideNotice();
     });
+  }
+
+  void _showHeartBurst(Offset globalPosition) {
+    final size = MediaQuery.sizeOf(context);
+    const extent = 136.0;
+    final maxLeft = math.max(0.0, size.width - extent);
+    final maxTop = math.max(0.0, size.height - extent);
+    final left = (globalPosition.dx - extent / 2).clamp(0.0, maxLeft);
+    final top = (globalPosition.dy - extent / 2).clamp(0.0, maxTop);
+    _heartTimer?.cancel();
+    setState(() {
+      _heartId++;
+      _heartAt = Offset(left, top);
+    });
+    _heartTimer = Timer(const Duration(milliseconds: 1000), () {
+      if (!mounted) return;
+      _clearHeart(_heartId);
+    });
+  }
+
+  void _clearHeart(int id) {
+    if (!mounted || id != _heartId || _heartAt == null) return;
+    _heartTimer?.cancel();
+    _heartTimer = null;
+    setState(() => _heartAt = null);
   }
 
   void _handleNoticeAction() {
@@ -118,14 +172,21 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     action?.call();
   }
 
-  Future<void> _answer(EntryStatus status, {bool loved = false}) async {
+  Future<void> _answer(
+    EntryStatus status, {
+    bool loved = false,
+    Offset? heartAt,
+  }) async {
     if (_busy) return;
     final session = ref.read(feedControllerProvider).value;
     final item = session?.current;
     if (item == null) return;
     _hideNotice();
+    _quickExpanded = false;
     ref.read(feedControllerProvider.notifier).dismissQuickPanel();
     if (loved) {
+      final size = MediaQuery.sizeOf(context);
+      _showHeartBurst(heartAt ?? Offset(size.width / 2, size.height * 0.42));
       HapticFeedback.heavyImpact();
     } else {
       HapticFeedback.mediumImpact();
@@ -258,6 +319,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       if (quick?.key == _quickKey) return;
       _quickKey = quick?.key;
       _quickTimer?.cancel();
+      _quickExpanded = false;
       if (quick != null) _scheduleQuickDismiss();
     });
 
@@ -307,6 +369,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final item = session.current!;
     final candidate = item.candidate;
     final artwork = candidate.backdropPath ?? candidate.posterPath;
+    final heartId = _heartId;
 
     return Stack(
       fit: StackFit.expand,
@@ -347,7 +410,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 onRefresh: () {
                   HapticFeedback.selectionClick();
                   _hideNotice();
-                  ref.read(feedControllerProvider.notifier).dismissQuickPanel();
+                  _dismissQuick();
                   ref
                       .read(feedControllerProvider.notifier)
                       .refresh(forceRefresh: false);
@@ -363,12 +426,27 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           ),
         ),
         _buildTopOverlay(context, session),
+        if (_heartAt != null)
+          Positioned(
+            key: const Key('feed-heart-burst'),
+            left: _heartAt!.dx,
+            top: _heartAt!.dy,
+            width: 136,
+            height: 136,
+            child: IgnorePointer(
+              child: _HeartBurst(
+                key: ValueKey<int>(heartId),
+                onCompleted: () => _clearHeart(heartId),
+              ),
+            ),
+          ),
       ],
     );
   }
 
-  /// Top-anchored overlay for the quick panel and confirmation notices.
-  /// Both slide in from above and dismiss on the next tap outside.
+  /// Top-anchored overlay for the collapsed action circle, quick panel and
+  /// confirmation notices. A small circle appears first; tapping it expands
+  /// the rating panel or undo banner. Taps anywhere outside dismiss it.
   Widget _buildTopOverlay(BuildContext context, FeedSession session) {
     final quickEntry = session.quickEntry;
     final quickItem = session.quickItem;
@@ -377,19 +455,58 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final Widget child;
 
     if (quickEntry != null && quickItem != null) {
-      childKey = 'quick-${quickEntry.key}';
-      child = _QuickPanel(
-        key: ValueKey<String>(childKey),
-        entry: quickEntry,
-        item: quickItem,
-      );
+      if (_quickExpanded) {
+        childKey = 'quick-${quickEntry.key}';
+        child = _QuickPanel(
+          key: ValueKey<String>(childKey),
+          entry: quickEntry,
+          item: quickItem,
+        );
+      } else {
+        childKey = 'quick-circle-${quickEntry.key}';
+        child = Align(
+          alignment: Alignment.topCenter,
+          child: TapRegion(
+            onTapOutside: (_) => _dismissQuick(),
+            child: _FeedActionCircle(
+              key: const Key('feed-quick-circle'),
+              icon: Icons.star_rounded,
+              color: context.tokens.accent,
+              tooltip: 'Rate “${quickEntry.title}”',
+              onTap: _expandQuick,
+            ),
+          ),
+        );
+      }
     } else if (notice != null) {
-      childKey = 'notice-${notice.id}';
-      child = TapRegion(
-        key: ValueKey<String>(childKey),
-        onTapOutside: (_) => _hideNotice(),
-        child: _FeedNoticeBanner(notice: notice, onAction: _handleNoticeAction),
-      );
+      if (_noticeExpanded) {
+        childKey = 'notice-${notice.id}';
+        child = TapRegion(
+          key: ValueKey<String>(childKey),
+          onTapOutside: (_) => _hideNotice(),
+          child: _FeedNoticeBanner(
+            notice: notice,
+            onAction: _handleNoticeAction,
+          ),
+        );
+      } else {
+        childKey = 'notice-circle-${notice.id}';
+        child = Align(
+          alignment: Alignment.topCenter,
+          child: TapRegion(
+            onTapOutside: (_) => _hideNotice(),
+            child: _FeedActionCircle(
+              key: const Key('feed-notice-circle'),
+              icon: notice.icon,
+              color: notice.color ?? context.tokens.success,
+              tooltip: notice.actionLabel == null
+                  ? 'Show update'
+                  : 'Undo ${notice.actionLabel!.toLowerCase()}',
+              onTap: _expandNotice,
+            ),
+          ),
+        );
+      }
     } else {
       childKey = 'overlay-none';
       child = const SizedBox.shrink();
@@ -481,9 +598,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       curve: Curves.easeOutCubic,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onDoubleTapDown: _busy
+            ? null
+            : (details) => _doubleTapPoint = details.globalPosition,
         onDoubleTap: _busy
             ? null
-            : () => _answer(EntryStatus.watched, loved: true),
+            : () => _answer(
+                EntryStatus.watched,
+                loved: true,
+                heartAt: _doubleTapPoint,
+              ),
         onHorizontalDragUpdate: (details) {
           if (_busy) return;
           setState(() {
@@ -1046,6 +1170,172 @@ class _TopBar extends StatelessWidget {
           if (canUndo) const SizedBox(width: AppSpacing.xs),
         ],
       ),
+    );
+  }
+}
+
+/// Small circular floating action shown after an answer. Tapping it reveals
+/// the rating quick panel or the undo banner.
+class _FeedActionCircle extends StatelessWidget {
+  const _FeedActionCircle({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: tokens.surfaceRaised.withValues(alpha: 0.96),
+          shape: CircleBorder(
+            side: BorderSide(color: color.withValues(alpha: 0.7), width: 1.5),
+          ),
+          elevation: 8,
+          shadowColor: Colors.black.withValues(alpha: 0.55),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              width: AppSpacing.touch,
+              height: AppSpacing.touch,
+              child: Center(child: Icon(icon, size: 23, color: color)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A big heart that pops in at the double-tap position, scales up with an
+/// overshoot, then fades away.
+class _HeartBurst extends StatefulWidget {
+  const _HeartBurst({super.key, required this.onCompleted});
+
+  final VoidCallback onCompleted;
+
+  @override
+  State<_HeartBurst> createState() => _HeartBurstState();
+}
+
+class _HeartBurstState extends State<_HeartBurst>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+  late final Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    );
+    _controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed) widget.onCompleted();
+    });
+    _scale = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 0.15,
+          end: 1.35,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 48,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(
+          begin: 1.35,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 14,
+      ),
+      TweenSequenceItem<double>(tween: ConstantTween<double>(1.0), weight: 38),
+    ]).animate(_controller);
+    _opacity = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 0.0, end: 1.0),
+        weight: 12,
+      ),
+      TweenSequenceItem<double>(tween: ConstantTween<double>(1.0), weight: 62),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.0, end: 0.0),
+        weight: 26,
+      ),
+    ]).animate(_controller);
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final progress = _controller.value;
+        final ringProgress = Curves.easeOutCubic.transform(progress);
+        final ringOpacity = ((1 - ringProgress) * 0.55).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: _opacity.value,
+          child: Stack(
+            alignment: Alignment.center,
+            children: <Widget>[
+              if (progress < 0.75)
+                Opacity(
+                  opacity: ringOpacity,
+                  child: Transform.scale(
+                    scale: 0.5 + ringProgress * 1.35,
+                    child: Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: tokens.danger, width: 2.5),
+                      ),
+                    ),
+                  ),
+                ),
+              Transform.scale(
+                scale: _scale.value,
+                child: Icon(
+                  Icons.favorite_rounded,
+                  size: 96,
+                  color: tokens.danger,
+                  shadows: <Shadow>[
+                    Shadow(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                    Shadow(
+                      color: tokens.danger.withValues(alpha: 0.55),
+                      blurRadius: 32,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

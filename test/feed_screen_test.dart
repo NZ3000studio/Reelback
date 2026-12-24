@@ -188,8 +188,15 @@ void main() {
     expect(saved, isNotNull);
     expect(saved!.status, EntryStatus.watched);
 
-    // Feed advanced immediately; the quick panel floats over it.
+    // Feed advanced immediately; only a small circle appears until tapped.
     expect(find.text('Second Movie'), findsOneWidget);
+    expect(find.byKey(const Key('feed-quick-circle')), findsOneWidget);
+    expect(find.text('Watched · First Movie'), findsNothing);
+
+    // Pressing the circle reveals the rating quick panel.
+    await tester.tap(find.byKey(const Key('feed-quick-circle')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Watched · First Movie'), findsOneWidget);
 
     // Quick "This year" sets the watch year without blocking the feed.
@@ -219,6 +226,11 @@ void main() {
     await tester.tap(find.byKey(const Key('feed-watched')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('feed-quick-circle')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('feed-quick-circle')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Watched · First Movie'), findsOneWidget);
     expect(
@@ -234,6 +246,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Watched · First Movie'), findsNothing);
+    expect(find.byKey(const Key('feed-quick-circle')), findsNothing);
     expect(find.text('Second Movie'), findsOneWidget);
     expect(await library.byKey(2, MediaType.movie), isNull);
 
@@ -247,6 +260,9 @@ void main() {
     await pumpFeed(tester, db: db, feed: feed);
 
     await tester.tap(find.byKey(const Key('feed-watched')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('feed-quick-circle')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -288,6 +304,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
+      // Only a small circle appears until it is pressed.
+      expect(find.byKey(const Key('feed-notice-circle')), findsOneWidget);
+      expect(find.textContaining('Noted:'), findsNothing);
+      expect(find.byKey(const Key('feed-notice-action')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('feed-notice-circle')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Noted: haven’t seen it · First Movie'), findsOneWidget);
       expect(
         tester.getTopLeft(find.textContaining('Noted:')).dy,
@@ -301,6 +325,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(await library.byKey(1, MediaType.movie), isNull);
       expect(find.text('First Movie'), findsOneWidget);
+      expect(find.byKey(const Key('feed-notice-circle')), findsOneWidget);
+      expect(find.textContaining('Restored'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('feed-notice-circle')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.textContaining('Restored'), findsOneWidget);
 
       // Next tap anywhere clears the notice without changing the feed.
@@ -312,6 +342,9 @@ void main() {
 
       // A fresh notice also disappears on the next tap.
       await tester.tap(find.byKey(const Key('feed-not-seen')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('feed-notice-circle')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.textContaining('Noted:'), findsOneWidget);
@@ -390,6 +423,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 80));
     await tester.tap(find.text('First Movie'));
     await tester.pump();
+    expect(find.byKey(const Key('feed-heart-burst')), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 400));
 
     final saved = await library.byKey(1, MediaType.movie);
@@ -397,6 +431,10 @@ void main() {
     expect(saved!.status, EntryStatus.watched);
     expect(saved.loved, isTrue);
     expect(find.text('Second Movie'), findsOneWidget);
+
+    // The heart animation finishes and removes itself.
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.byKey(const Key('feed-heart-burst')), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
@@ -458,6 +496,9 @@ void main() {
     await pumpFeed(tester, db: db, feed: tvOnly);
 
     await tester.tap(find.byKey(const Key('feed-watched')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('feed-quick-circle')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
