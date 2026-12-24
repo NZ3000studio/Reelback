@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../domain/models.dart';
+import '../../domain/rating.dart';
 import '../../state/library_controller.dart';
 import '../../state/providers.dart';
 
@@ -44,10 +45,6 @@ String languageName(String? code) {
   return _languageNames[code.toLowerCase()] ?? code.toUpperCase();
 }
 
-String formatStarValue(double value) {
-  return value == value.roundToDouble() ? '${value.toInt()}' : '$value';
-}
-
 /// Short human summary of the non-search filters, used in preset subtitles.
 String filterSummary(EntryFilter f) {
   final parts = <String>[];
@@ -67,7 +64,7 @@ String filterSummary(EntryFilter f) {
     }
   }
   if (f.minRating != null) {
-    parts.add('${formatStarValue(f.minRating!)}+ stars');
+    parts.add('${ratingToScore(f.minRating!)}/10+');
   }
   if (f.lovedOnly) parts.add('Loved');
   if (f.language != null) parts.add(languageName(f.language));
@@ -318,18 +315,19 @@ class _FilterSheetState extends ConsumerState<FilterSheet> {
                           ),
                   ),
                   _Section(
-                    title: 'My rating',
+                    title: 'My rating (out of 10)',
                     child: Wrap(
                       spacing: AppSpacing.sm,
                       runSpacing: AppSpacing.sm,
                       children: _ratingOptions.map((option) {
-                        final label = option == null
+                        final score = ratingToScore(option);
+                        final label = score == null
                             ? 'Any'
-                            : '${formatStarValue(option)}+ stars';
+                            : score == 10
+                            ? '10'
+                            : '$score+';
                         return ChoiceChip(
-                          key: Key(
-                            'filter-rating-${option == null ? 'any' : formatStarValue(option)}',
-                          ),
+                          key: Key('filter-rating-${score ?? 'any'}'),
                           label: Text(label),
                           selected: _draft.minRating == option,
                           onSelected: (_) => _set(

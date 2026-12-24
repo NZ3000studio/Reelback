@@ -16,13 +16,35 @@ import '../../domain/models.dart';
 import '../../state/feed_controller.dart';
 import '../../state/providers.dart';
 
+/// A short confirmation banner shown at the top of the feed after an answer.
+class _FeedNotice {
+  const _FeedNotice({
+    required this.id,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+    this.icon = Icons.check_circle_rounded,
+    this.color,
+  });
+
+  final int id;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final IconData icon;
+  final Color? color;
+}
+
 /// For You: "Did you watch this?" — a full-screen vertical feed of guesses.
 ///
 /// - Swipe up/down to move through cards, right = Watched, left = Not seen,
 ///   double-tap = Watched + loved.
 /// - Big buttons for every answer, undo for the last one.
-/// - After Watched, a compact quick panel (rating, when, TV seasons) floats
-///   over the feed without blocking swipes or the buttons.
+/// - After Watched, a compact quick panel (rating, when, TV seasons) slides
+///   down from the top without covering the answer buttons. Tapping anywhere
+///   outside it — or taking any other action — dismisses it immediately.
+/// - Other answers show a slim top banner with Undo that also clears on the
+///   next touch anywhere on the screen.
 class FeedScreen extends ConsumerStatefulWidget {
   const FeedScreen({super.key});
 
@@ -36,22 +58,64 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   int _direction = 1;
   bool _showHints = true;
   Timer? _quickTimer;
+  Timer? _noticeTimer;
   String? _quickKey;
+  _FeedNotice? _notice;
+  int _noticeId = 0;
 
   bool get _dragging => _drag != Offset.zero;
 
   @override
   void dispose() {
     _quickTimer?.cancel();
+    _noticeTimer?.cancel();
     super.dispose();
   }
 
   void _scheduleQuickDismiss() {
     _quickTimer?.cancel();
-    _quickTimer = Timer(const Duration(seconds: 12), () {
+    _quickTimer = Timer(const Duration(seconds: 10), () {
       if (!mounted) return;
       ref.read(feedControllerProvider.notifier).dismissQuickPanel();
     });
+  }
+
+  void _hideNotice() {
+    _noticeTimer?.cancel();
+    _noticeTimer = null;
+    if (_notice == null || !mounted) return;
+    setState(() => _notice = null);
+  }
+
+  void _showNotice(
+    String message, {
+    String? actionLabel,
+    VoidCallback? onAction,
+    IconData icon = Icons.check_circle_rounded,
+    Color? color,
+  }) {
+    if (!mounted) return;
+    _noticeTimer?.cancel();
+    setState(() {
+      _notice = _FeedNotice(
+        id: ++_noticeId,
+        message: message,
+        actionLabel: actionLabel,
+        onAction: onAction,
+        icon: icon,
+        color: color,
+      );
+    });
+    _noticeTimer = Timer(const Duration(seconds: 5), () {
+      if (!mounted) return;
+      _hideNotice();
+    });
+  }
+
+  void _handleNoticeAction() {
+    final action = _notice?.onAction;
+    _hideNotice();
+    action?.call();
   }
 
   Future<void> _answer(EntryStatus status, {bool loved = false}) async {
@@ -59,6 +123,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final session = ref.read(feedControllerProvider).value;
     final item = session?.current;
     if (item == null) return;
+    _hideNotice();
+    ref.read(feedControllerProvider.notifier).dismissQuickPanel();
     if (loved) {
       HapticFeedback.heavyImpact();
     } else {
@@ -75,6 +141,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           .answerCurrent(status: status, loved: loved);
       if (!mounted || saved == null) return;
       if (status == EntryStatus.watched) {
+        _hideNotice();
         _scheduleQuickDismiss();
       } else {
         final label = switch (status) {
@@ -83,16 +150,33 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           EntryStatus.notInterested => 'Noted: not interested',
           EntryStatus.watched => 'Marked as watched',
         };
-        showAppSnackBar(
-          context,
+        final icon = switch (status) {
+          EntryStatus.want => Icons.bookmark_added_rounded,
+          EntryStatus.notSeen => Icons.visibility_off_outlined,
+          EntryStatus.notInterested => Icons.block_rounded,
+          EntryStatus.watched => Icons.check_circle_rounded,
+        };
+        final color = switch (status) {
+          EntryStatus.want => context.tokens.accent,
+          EntryStatus.notSeen => context.tokens.muted,
+          EntryStatus.notInterested => context.tokens.muted,
+          EntryStatus.watched => context.tokens.success,
+        };
+        _showNotice(
           '$label · ${item.candidate.title}',
           actionLabel: 'Undo',
-          onAction: () => ref.read(feedControllerProvider.notifier).undo(),
+          onAction: _undo,
+          icon: icon,
+          color: color,
         );
       }
     } catch (_) {
       if (!mounted) return;
-      showAppSnackBar(context, 'Could not save that. Please try again.');
+      _showNotice(
+        'Could not save that. Please try again.',
+        icon: Icons.error_outline_rounded,
+        color: context.tokens.danger,
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -103,16 +187,22 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final undo = session?.lastUndo;
     if (session == null || undo == null || _busy) return;
     HapticFeedback.mediumImpact();
+    _hideNotice();
     _quickTimer?.cancel();
     await ref.read(feedControllerProvider.notifier).undo();
     if (!mounted) return;
-    showAppSnackBar(context, 'Restored “${undo.item.candidate.title}”');
+    _showNotice(
+      'Restored “${undo.item.candidate.title}”',
+      icon: Icons.undo_rounded,
+      color: context.tokens.accent,
+    );
   }
 
   Future<void> _goNext() async {
     if (_busy) return;
     final before = ref.read(feedControllerProvider).value;
     if (before == null) return;
+    _hideNotice();
     HapticFeedback.selectionClick();
     setState(() {
       _direction = 1;
@@ -125,6 +215,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (_busy) return;
     final before = ref.read(feedControllerProvider).value;
     if (before == null || !before.canGoPrevious) return;
+    _hideNotice();
     HapticFeedback.selectionClick();
     setState(() {
       _direction = -1;
@@ -196,17 +287,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       .read(feedControllerProvider.notifier)
                       .refresh(forceRefresh: true),
                 ),
-                if (session.quickEntry != null && session.quickItem != null)
-                  Positioned(
-                    left: AppSpacing.md,
-                    right: AppSpacing.md,
-                    bottom: AppSpacing.md,
-                    child: _QuickPanel(
-                      key: ValueKey<String>('quick-${session.quickEntry!.key}'),
-                      entry: session.quickEntry!,
-                      item: session.quickItem!,
-                    ),
-                  ),
+                _buildTopOverlay(context, session),
               ],
             );
           }
@@ -266,6 +347,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 onUndo: _undo,
                 onRefresh: () {
                   HapticFeedback.selectionClick();
+                  _hideNotice();
+                  ref.read(feedControllerProvider.notifier).dismissQuickPanel();
                   ref
                       .read(feedControllerProvider.notifier)
                       .refresh(forceRefresh: false);
@@ -280,19 +363,83 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ],
           ),
         ),
-        Positioned(
-          left: AppSpacing.md,
-          right: AppSpacing.md,
-          bottom: AppSpacing.md,
-          child: session.quickEntry != null && session.quickItem != null
-              ? _QuickPanel(
-                  key: ValueKey<String>('quick-${session.quickEntry!.key}'),
-                  entry: session.quickEntry!,
-                  item: session.quickItem!,
-                )
-              : const SizedBox.shrink(),
-        ),
+        _buildTopOverlay(context, session),
       ],
+    );
+  }
+
+  /// Top-anchored overlay for the quick panel and confirmation notices.
+  /// Both slide in from above and dismiss on the next tap outside.
+  Widget _buildTopOverlay(BuildContext context, FeedSession session) {
+    final quickEntry = session.quickEntry;
+    final quickItem = session.quickItem;
+    final notice = _notice;
+    final String childKey;
+    final Widget child;
+
+    if (quickEntry != null && quickItem != null) {
+      childKey = 'quick-${quickEntry.key}';
+      child = _QuickPanel(
+        key: ValueKey<String>(childKey),
+        entry: quickEntry,
+        item: quickItem,
+      );
+    } else if (notice != null) {
+      childKey = 'notice-${notice.id}';
+      child = TapRegion(
+        key: ValueKey<String>(childKey),
+        onTapOutside: (_) => _hideNotice(),
+        child: _FeedNoticeBanner(notice: notice, onAction: _handleNoticeAction),
+      );
+    } else {
+      childKey = 'overlay-none';
+      child = const SizedBox.shrink();
+    }
+
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            52,
+            AppSpacing.md,
+            0,
+          ),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              final slide =
+                  Tween<Offset>(
+                    begin: const Offset(0, -0.45),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutCubic,
+                    ),
+                  );
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(position: slide, child: child),
+              );
+            },
+            child: KeyedSubtree(
+              key: ValueKey<String>(childKey),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[child],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -941,6 +1088,197 @@ class _QuickPanel extends ConsumerWidget {
         ? null
         : watchYear - profile.birthYear!;
 
+    return TapRegion(
+      onTapOutside: (_) => notifier.dismissQuickPanel(),
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          decoration: BoxDecoration(
+            color: tokens.surfaceRaised.withValues(alpha: 0.98),
+            borderRadius: AppRadius.rLg,
+            border: Border.all(color: tokens.outline),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.45),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.xs,
+            AppSpacing.sm,
+            AppSpacing.sm,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.check_circle_rounded,
+                    size: 18,
+                    color: tokens.success,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      'Watched · ${entry.title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: texts.titleSmall,
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('feed-quick-close'),
+                    tooltip: 'Dismiss',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: notifier.dismissQuickPanel,
+                    icon: Icon(Icons.close_rounded, color: tokens.muted),
+                  ),
+                ],
+              ),
+              TenPointRating(
+                label: 'Rate it',
+                rating: entry.rating,
+                compact: true,
+                onChanged: (value) {
+                  save(
+                    entry.copyWith(rating: value, clearRating: value == null),
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: <Widget>[
+                    ActionChip(
+                      key: const Key('feed-quick-when'),
+                      avatar: Icon(
+                        Icons.event_rounded,
+                        size: 16,
+                        color: tokens.accent,
+                      ),
+                      label: Text(watchWhenLabel(entry, profile)),
+                      onPressed: pickWhen,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    ActionChip(
+                      key: const Key('feed-quick-this-year'),
+                      label: const Text('This year'),
+                      onPressed: () => save(
+                        entry.copyWith(
+                          watchYear: watchYear,
+                          watchAge: age,
+                          clearWatchDate: false,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    ActionChip(
+                      key: const Key('feed-quick-no-idea'),
+                      label: const Text('No idea'),
+                      onPressed: () =>
+                          save(entry.copyWith(clearWatchDate: true)),
+                    ),
+                  ],
+                ),
+              ),
+              if (entry.mediaType == MediaType.tv)
+                FutureBuilder<TmdbDetails>(
+                  future: ref
+                      .read(feedServiceProvider)
+                      .detailsFor(item.candidate),
+                  builder: (context, snapshot) {
+                    final fromDetails = snapshot.data?.seasons
+                        .where((s) => s.seasonNumber > 0)
+                        .map((s) => s.seasonNumber)
+                        .toList();
+                    final numbers =
+                        (fromDetails != null && fromDetails.isNotEmpty)
+                        ? fromDetails
+                        : seasonNumbers;
+                    if (numbers.isEmpty) return const SizedBox.shrink();
+                    final whole = entry.watchedSeasons == null;
+                    final watched = entry.watchedSeasons ?? const <int>[];
+                    return Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.sm),
+                      child: SizedBox(
+                        height: 40,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: <Widget>[
+                            ChoiceChip(
+                              key: const Key('feed-whole-show'),
+                              label: const Text('Whole show'),
+                              selected: whole,
+                              onSelected: (_) => save(
+                                entry.copyWith(clearWatchedSeasons: true),
+                              ),
+                            ),
+                            for (final number in numbers) ...<Widget>[
+                              const SizedBox(width: AppSpacing.sm),
+                              ChoiceChip(
+                                key: Key('feed-season-$number'),
+                                label: Text('S$number'),
+                                selected: whole || watched.contains(number),
+                                onSelected: (selectedNow) {
+                                  List<int> next;
+                                  if (whole) {
+                                    next = numbers
+                                        .where((n) => n != number)
+                                        .toList();
+                                  } else {
+                                    final set = <int>{...watched};
+                                    if (selectedNow) {
+                                      set.add(number);
+                                    } else {
+                                      set.remove(number);
+                                    }
+                                    next = set.toList()..sort();
+                                  }
+                                  final allWatched = numbers.every(
+                                    next.contains,
+                                  );
+                                  save(
+                                    allWatched
+                                        ? entry.copyWith(
+                                            clearWatchedSeasons: true,
+                                          )
+                                        : entry.copyWith(watchedSeasons: next),
+                                  );
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedNoticeBanner extends StatelessWidget {
+  const _FeedNoticeBanner({required this.notice, required this.onAction});
+
+  final _FeedNotice notice;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final texts = context.texts;
+    final hasAction = notice.actionLabel != null && notice.onAction != null;
     return Material(
       color: Colors.transparent,
       child: Container(
@@ -956,164 +1294,32 @@ class _QuickPanel extends ConsumerWidget {
             ),
           ],
         ),
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsetsDirectional.fromSTEB(
           AppSpacing.md,
           AppSpacing.xs,
-          AppSpacing.sm,
-          AppSpacing.sm,
+          hasAction ? AppSpacing.xs : AppSpacing.md,
+          AppSpacing.xs,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Icon(
-                  Icons.check_circle_rounded,
-                  size: 18,
-                  color: tokens.success,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    'Watched · ${entry.title}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: texts.titleSmall,
-                  ),
-                ),
-                IconButton(
-                  key: const Key('feed-quick-close'),
-                  tooltip: 'Dismiss',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: notifier.dismissQuickPanel,
-                  icon: Icon(Icons.close_rounded, color: tokens.muted),
-                ),
-              ],
-            ),
-            Row(
-              children: <Widget>[
-                Text(
-                  'Rate it',
-                  style: texts.bodySmall?.copyWith(color: tokens.muted),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                StarRating(
-                  rating: entry.rating,
-                  size: 22,
-                  onChanged: (value) {
-                    save(
-                      entry.copyWith(rating: value, clearRating: value == null),
-                    );
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: <Widget>[
-                  ActionChip(
-                    key: const Key('feed-quick-when'),
-                    avatar: Icon(
-                      Icons.event_rounded,
-                      size: 16,
-                      color: tokens.accent,
-                    ),
-                    label: Text(watchWhenLabel(entry, profile)),
-                    onPressed: pickWhen,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  ActionChip(
-                    key: const Key('feed-quick-this-year'),
-                    label: const Text('This year'),
-                    onPressed: () => save(
-                      entry.copyWith(
-                        watchYear: watchYear,
-                        watchAge: age,
-                        clearWatchDate: false,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  ActionChip(
-                    key: const Key('feed-quick-no-idea'),
-                    label: const Text('No idea'),
-                    onPressed: () => save(entry.copyWith(clearWatchDate: true)),
-                  ),
-                ],
+            Icon(notice.icon, size: 20, color: notice.color ?? tokens.success),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                notice.message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: texts.bodyMedium,
               ),
             ),
-            if (entry.mediaType == MediaType.tv)
-              FutureBuilder<TmdbDetails>(
-                future: ref
-                    .read(feedServiceProvider)
-                    .detailsFor(item.candidate),
-                builder: (context, snapshot) {
-                  final fromDetails = snapshot.data?.seasons
-                      .where((s) => s.seasonNumber > 0)
-                      .map((s) => s.seasonNumber)
-                      .toList();
-                  final numbers =
-                      (fromDetails != null && fromDetails.isNotEmpty)
-                      ? fromDetails
-                      : seasonNumbers;
-                  if (numbers.isEmpty) return const SizedBox.shrink();
-                  final whole = entry.watchedSeasons == null;
-                  final watched = entry.watchedSeasons ?? const <int>[];
-                  return Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.sm),
-                    child: SizedBox(
-                      height: 40,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: <Widget>[
-                          ChoiceChip(
-                            key: const Key('feed-whole-show'),
-                            label: const Text('Whole show'),
-                            selected: whole,
-                            onSelected: (_) =>
-                                save(entry.copyWith(clearWatchedSeasons: true)),
-                          ),
-                          for (final number in numbers) ...<Widget>[
-                            const SizedBox(width: AppSpacing.sm),
-                            ChoiceChip(
-                              key: Key('feed-season-$number'),
-                              label: Text('S$number'),
-                              selected: whole || watched.contains(number),
-                              onSelected: (selectedNow) {
-                                List<int> next;
-                                if (whole) {
-                                  next = numbers
-                                      .where((n) => n != number)
-                                      .toList();
-                                } else {
-                                  final set = <int>{...watched};
-                                  if (selectedNow) {
-                                    set.add(number);
-                                  } else {
-                                    set.remove(number);
-                                  }
-                                  next = set.toList()..sort();
-                                }
-                                final allWatched = numbers.every(next.contains);
-                                save(
-                                  allWatched
-                                      ? entry.copyWith(
-                                          clearWatchedSeasons: true,
-                                        )
-                                      : entry.copyWith(watchedSeasons: next),
-                                );
-                              },
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  );
-                },
+            if (hasAction)
+              TextButton(
+                key: const Key('feed-notice-action'),
+                onPressed: onAction,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, AppSpacing.touch),
+                ),
+                child: Text(notice.actionLabel!),
               ),
           ],
         ),

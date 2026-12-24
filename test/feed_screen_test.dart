@@ -201,6 +201,121 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
+  testWidgets('quick panel sits near the top and dismisses on any other tap', (
+    tester,
+  ) async {
+    await pumpFeed(tester, db: db, feed: feed);
+
+    await tester.tap(find.byKey(const Key('feed-watched')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Watched · First Movie'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Watched · First Movie')).dy,
+      lessThan(240),
+      reason: 'quick panel should slide down from above the card content',
+    );
+
+    // A single tap on the next card only dismisses the panel; it must not
+    // answer the card.
+    await tester.tap(find.text('Second Movie'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Watched · First Movie'), findsNothing);
+    expect(find.text('Second Movie'), findsOneWidget);
+    expect(await library.byKey(2, MediaType.movie), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('quick panel rates from 1 to 10 and can be cleared', (
+    tester,
+  ) async {
+    await pumpFeed(tester, db: db, feed: feed);
+
+    await tester.tap(find.byKey(const Key('feed-watched')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('–/10'), findsOneWidget);
+    tester.widget<Slider>(find.byKey(const Key('rating-slider'))).onChanged!(8);
+    await tester.pump();
+    expect(find.text('8/10'), findsOneWidget);
+
+    tester.widget<Slider>(find.byKey(const Key('rating-slider'))).onChangeEnd!(
+      8,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final rated = await library.byKey(1, MediaType.movie);
+    expect(
+      rated!.rating,
+      4.0,
+      reason: '8/10 maps to the stored 4.0 half-scale',
+    );
+
+    await tester.tap(find.byKey(const Key('rating-clear')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final cleared = await library.byKey(1, MediaType.movie);
+    expect(cleared!.rating, isNull);
+    expect(find.text('–/10'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets(
+    'answer notice slides from top, supports undo and clears on tap',
+    (tester) async {
+      await pumpFeed(tester, db: db, feed: feed);
+
+      await tester.tap(find.byKey(const Key('feed-not-seen')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Noted: haven’t seen it · First Movie'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.textContaining('Noted:')).dy,
+        lessThan(240),
+      );
+      expect(find.byKey(const Key('feed-notice-action')), findsOneWidget);
+
+      // Undo from the notice restores the card and shows a short confirmation.
+      await tester.tap(find.byKey(const Key('feed-notice-action')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(await library.byKey(1, MediaType.movie), isNull);
+      expect(find.text('First Movie'), findsOneWidget);
+      expect(find.textContaining('Restored'), findsOneWidget);
+
+      // Next tap anywhere clears the notice without changing the feed.
+      await tester.tap(find.text('First Movie'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('Restored'), findsNothing);
+      expect(find.text('First Movie'), findsOneWidget);
+
+      // A fresh notice also disappears on the next tap.
+      await tester.tap(find.byKey(const Key('feed-not-seen')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('Noted:'), findsOneWidget);
+      await tester.tap(find.text('Second Movie'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('Noted:'), findsNothing);
+      expect(find.text('Second Movie'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+    },
+  );
+
   testWidgets('double tap marks watched + loved', (tester) async {
     await pumpFeed(tester, db: db, feed: feed);
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/tmdb/tmdb_models.dart';
+import '../../domain/rating.dart';
 import '../theme/app_theme.dart';
 
 /// Network poster from TMDB with disk cache, skeleton placeholder and a quiet
@@ -415,87 +416,172 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
-/// Five-star rating with half-star precision. `onChanged == null` renders a
-/// read-only display.
-class StarRating extends StatelessWidget {
-  const StarRating({
+/// Interactive 1–10 rating control backed by Reelback's stored 0.5–5.0
+/// half-star scale. Dragging snaps to whole scores; dragging to 0 or tapping
+/// the clear button removes the rating.
+class TenPointRating extends StatefulWidget {
+  const TenPointRating({
     super.key,
-    this.rating,
+    required this.rating,
     this.onChanged,
-    this.size = 28,
-    this.allowClear = true,
-    this.spacing = 2,
+    this.label,
+    this.compact = false,
   });
 
   final double? rating;
   final ValueChanged<double?>? onChanged;
-  final double size;
-  final bool allowClear;
-  final double spacing;
+  final String? label;
 
-  void _handleTap(int index, double value) {
-    if (onChanged == null) return;
-    HapticFeedback.selectionClick();
-    final current = rating ?? 0;
-    if (allowClear && (current - value).abs() < 0.01) {
-      onChanged!(null);
-    } else {
-      onChanged!(value);
+  /// Uses the smaller label style for dense surfaces like the feed panel.
+  final bool compact;
+
+  @override
+  State<TenPointRating> createState() => _TenPointRatingState();
+}
+
+class _TenPointRatingState extends State<TenPointRating> {
+  /// Local score while dragging so the thumb, tick marks and badge update
+  /// immediately without writing every intermediate step to the database.
+  int? _dragScore;
+
+  @override
+  void didUpdateWidget(covariant TenPointRating oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.rating != widget.rating) {
+      _dragScore = null;
     }
+  }
+
+  void _onChanged(double value) {
+    if (widget.onChanged == null) return;
+    final next = value.round().clamp(0, 10);
+    final current = _dragScore ?? ratingToScore(widget.rating);
+    if (next == current) return;
+    HapticFeedback.selectionClick();
+    setState(() => _dragScore = next);
+  }
+
+  void _onChangeEnd(double value) {
+    if (widget.onChanged == null) return;
+    final next = value.round().clamp(0, 10);
+    final current = ratingToScore(widget.rating);
+    final unchanged = next == 0 ? current == null : current == next;
+    if (unchanged) {
+      if (_dragScore != null) setState(() => _dragScore = null);
+      return;
+    }
+    widget.onChanged!(next == 0 ? null : scoreToRating(next));
+  }
+
+  void _clear() {
+    if (widget.onChanged == null) return;
+    HapticFeedback.selectionClick();
+    setState(() => _dragScore = null);
+    widget.onChanged!(null);
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final value = rating ?? 0;
-    final stars = List<Widget>.generate(5, (index) {
-      final full = value >= index + 1;
-      final half = !full && value >= index + 0.5;
-      final icon = full
-          ? Icons.star_rounded
-          : half
-          ? Icons.star_half_rounded
-          : Icons.star_border_rounded;
-      final star = Icon(
-        icon,
-        size: size,
-        color: full || half ? tokens.star : tokens.muted.withValues(alpha: 0.6),
-      );
-      if (onChanged == null) {
-        return Padding(
-          padding: EdgeInsetsDirectional.only(end: spacing),
-          child: star,
-        );
-      }
-      return Semantics(
-        button: true,
-        label: 'Rate ${index + 1} stars',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (details) {
-            final box = size;
-            final half = details.localPosition.dx < box / 2;
-            _handleTap(index, index + (half ? 0.5 : 1.0));
-          },
-          child: SizedBox(
-            width: size + 10,
-            height: AppSpacing.touch,
-            child: Center(child: star),
+    final texts = context.texts;
+    final baseScore = ratingToScore(widget.rating);
+    final score = _dragScore ?? baseScore;
+    final sliderValue = (score ?? 0).clamp(0, 10).toDouble();
+    final interactive = widget.onChanged != null;
+    final hasClearableValue = baseScore != null || (_dragScore ?? 0) > 0;
+
+    return Row(
+      children: <Widget>[
+        if (widget.label != null) ...<Widget>[
+          Text(
+            widget.label!,
+            style: (widget.compact ? texts.bodySmall : texts.titleSmall)
+                ?.copyWith(color: widget.compact ? tokens.muted : null),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+        ],
+        Expanded(
+          child: Semantics(
+            label: 'Rating out of 10',
+            value: score == null || score == 0
+                ? 'Not rated'
+                : '$score out of 10',
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 5,
+                activeTrackColor: tokens.accent,
+                inactiveTrackColor: tokens.outline,
+                disabledActiveTrackColor: tokens.accent.withValues(alpha: 0.4),
+                disabledInactiveTrackColor: tokens.outline,
+                thumbColor: tokens.accent,
+                disabledThumbColor: tokens.muted,
+                overlayColor: tokens.accent.withValues(alpha: 0.16),
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
+                tickMarkShape: const RoundSliderTickMarkShape(
+                  tickMarkRadius: 1.5,
+                ),
+                activeTickMarkColor: tokens.background.withValues(alpha: 0.35),
+                inactiveTickMarkColor: tokens.muted.withValues(alpha: 0.35),
+                showValueIndicator: ShowValueIndicator.never,
+              ),
+              child: Slider(
+                key: const Key('rating-slider'),
+                value: sliderValue,
+                min: 0,
+                max: 10,
+                divisions: 10,
+                semanticFormatterCallback: (value) {
+                  final rounded = value.round();
+                  return rounded == 0 ? 'Not rated' : '$rounded out of 10';
+                },
+                onChanged: interactive ? _onChanged : null,
+                onChangeEnd: interactive ? _onChangeEnd : null,
+              ),
+            ),
           ),
         ),
-      );
-    });
-
-    final row = Row(mainAxisSize: MainAxisSize.min, children: stars);
-    if (onChanged == null) {
-      return Semantics(
-        label: rating == null
-            ? 'Not rated'
-            : 'Rated ${rating!.toStringAsFixed(1)} out of 5',
-        child: ExcludeSemantics(child: row),
-      );
-    }
-    return row;
+        const SizedBox(width: AppSpacing.xs),
+        Container(
+          key: const Key('rating-score'),
+          constraints: const BoxConstraints(minWidth: 46),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: tokens.accent.withValues(alpha: score == null ? 0.08 : 0.16),
+            borderRadius: AppRadius.rPill,
+            border: Border.all(
+              color: tokens.accent.withValues(
+                alpha: score == null ? 0.2 : 0.45,
+              ),
+            ),
+          ),
+          child: Text(
+            score == null || score == 0 ? '–/10' : '$score/10',
+            textAlign: TextAlign.center,
+            style: texts.labelMedium?.copyWith(
+              color: score == null || score == 0 ? tokens.muted : tokens.accent,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        SizedBox(
+          width: AppSpacing.touch,
+          child: interactive && hasClearableValue
+              ? IconButton(
+                  key: const Key('rating-clear'),
+                  tooltip: 'Clear rating',
+                  padding: EdgeInsets.zero,
+                  onPressed: _clear,
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: tokens.muted,
+                  ),
+                )
+              : null,
+        ),
+      ],
+    );
   }
 }
 

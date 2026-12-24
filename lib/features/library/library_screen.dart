@@ -9,6 +9,7 @@ import '../../core/navigation.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common.dart';
 import '../../domain/models.dart';
+import '../../domain/rating.dart';
 import '../../state/library_actions.dart';
 import '../../state/library_controller.dart';
 import '../../state/providers.dart';
@@ -520,7 +521,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (f.minRating != null) {
       add(
         'rating',
-        '${formatStarValue(f.minRating!)}+ stars',
+        '${ratingToScore(f.minRating!)}/10+',
         controller.removeRating,
       );
     }
@@ -850,7 +851,7 @@ class _GridEntryTile extends StatelessWidget {
                             ),
                             const SizedBox(width: 2),
                             Text(
-                              formatStarValue(entry.rating!),
+                              formatRatingScore(entry.rating!),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
@@ -1053,7 +1054,7 @@ class _ListEntryRow extends StatelessWidget {
                         ),
                         const SizedBox(width: AppSpacing.xxs),
                         Text(
-                          formatStarValue(entry.rating!),
+                          formatRatingScore(entry.rating!),
                           style: texts.labelMedium?.copyWith(
                             color: tokens.star,
                           ),

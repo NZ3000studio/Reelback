@@ -182,7 +182,7 @@ void main() {
     expect(find.text('1 title watched'), findsOneWidget);
     expect(find.text('The Matrix'), findsOneWidget);
     expect(find.text('Want Only'), findsNothing);
-    expect(find.text('4.5'), findsOneWidget);
+    expect(find.text('9/10'), findsOneWidget);
     expect(find.byKey(const Key('library-add')), findsOneWidget);
 
     // Tear the ProviderScope down inside the test so drift's stream-close

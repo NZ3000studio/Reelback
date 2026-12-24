@@ -256,7 +256,7 @@ class _StatsGrid extends StatelessWidget {
               if (rating != null)
                 _StatChip(
                   icon: Icons.star_rounded,
-                  label: '${rating.toStringAsFixed(1)} avg rating',
+                  label: '${(rating * 2).toStringAsFixed(1)}/10 avg rating',
                 ),
               if (dna.lovedCount > 0)
                 _StatChip(

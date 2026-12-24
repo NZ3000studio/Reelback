@@ -231,7 +231,7 @@ void main() {
     expect(find.text('Spirited Away'), findsOneWidget);
     expect(find.text('Breaking Bad'), findsOneWidget);
     expect(find.text('Want Only'), findsNothing);
-    expect(find.text('4.5'), findsOneWidget);
+    expect(find.text('9/10'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('library-view-toggle')));
     await tester.pump();
@@ -303,11 +303,11 @@ void main() {
     await _openFilterSheet(tester);
     await _tapInSheet(tester, find.byKey(const Key('filter-type-movie')));
     await _tapInSheet(tester, find.byKey(const Key('filter-genre-Animation')));
-    await _tapInSheet(tester, find.byKey(const Key('filter-rating-5')));
+    await _tapInSheet(tester, find.byKey(const Key('filter-rating-10')));
     await tester.tap(find.byKey(const Key('filter-apply')));
     await tester.pumpAndSettle();
 
-    // Movie + Animation + 5 stars -> only Spirited Away.
+    // Movie + Animation + 10/10 -> only Spirited Away.
     expect(find.text('1 of 4 titles'), findsOneWidget);
     expect(find.text('Spirited Away'), findsOneWidget);
     expect(find.text('Shrek'), findsNothing);
@@ -548,7 +548,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('bulk-rating')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('3 stars').last);
+    await tester.tap(find.text('6/10').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('bulk-watch-year')));
     await tester.pumpAndSettle();

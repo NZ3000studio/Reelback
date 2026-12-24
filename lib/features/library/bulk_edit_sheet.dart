@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../domain/models.dart';
-import 'filter_sheet.dart';
+import '../../domain/rating.dart';
 
 /// Fields staged in the bulk edit sheet. `null` means "leave unchanged".
 class BulkEditResult {
@@ -173,7 +173,7 @@ class _BulkEditSheetState extends State<BulkEditSheet> {
                   label: (value) {
                     if (value < 0) return 'Keep rating';
                     if (value == 0) return 'Clear rating';
-                    return '${formatStarValue(value)} stars';
+                    return '${ratingToScore(value)}/10';
                   },
                   onChanged: (value) {
                     if (value != null) {

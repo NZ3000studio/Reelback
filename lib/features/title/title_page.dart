@@ -600,21 +600,15 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: Text('My rating', style: texts.titleSmall),
+                        TenPointRating(
+                          label: 'My rating',
+                          rating: entry.rating,
+                          onChanged: (value) => _updateEntry(
+                            entry.copyWith(
+                              rating: value,
+                              clearRating: value == null,
                             ),
-                            StarRating(
-                              rating: entry.rating,
-                              onChanged: (value) => _updateEntry(
-                                entry.copyWith(
-                                  rating: value,
-                                  clearRating: value == null,
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                         if (entry.rating == null)
                           Padding(
@@ -623,7 +617,7 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                               bottom: AppSpacing.xs,
                             ),
                             child: Text(
-                              'Tap a star to rate · tap again to clear',
+                              'Drag or tap along the scale to rate from 1 to 10',
                               style: texts.bodySmall?.copyWith(
                                 color: tokens.muted,
                               ),

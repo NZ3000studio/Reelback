@@ -241,7 +241,9 @@ class FeedController extends AsyncNotifier<FeedSession> {
     final session = state.value;
     if (session == null) return;
     if (session.index < session.items.length - 1) {
-      state = AsyncData(session.copyWith(index: session.index + 1));
+      state = AsyncData(
+        session.copyWith(index: session.index + 1, clearQuick: true),
+      );
       _prefetchFrom(session.items, session.index + 1);
       return;
     }
@@ -250,7 +252,9 @@ class FeedController extends AsyncNotifier<FeedSession> {
     final updated = state.value;
     if (updated == null) return;
     if (updated.index < updated.items.length - 1) {
-      state = AsyncData(updated.copyWith(index: updated.index + 1));
+      state = AsyncData(
+        updated.copyWith(index: updated.index + 1, clearQuick: true),
+      );
       _prefetchFrom(updated.items, updated.index + 1);
     }
   }
@@ -259,7 +263,9 @@ class FeedController extends AsyncNotifier<FeedSession> {
   void previous() {
     final session = state.value;
     if (session == null || session.index <= 0) return;
-    state = AsyncData(session.copyWith(index: session.index - 1));
+    state = AsyncData(
+      session.copyWith(index: session.index - 1, clearQuick: true),
+    );
     _prefetchFrom(session.items, session.index - 1);
   }
 
