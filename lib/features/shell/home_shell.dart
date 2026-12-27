@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../state/drive_backup.dart';
 
 /// Bottom-navigation shell with four tabs: For You, Library, Up Next, Me.
-class HomeShell extends StatelessWidget {
+class HomeShell extends ConsumerWidget {
   const HomeShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
@@ -17,7 +19,10 @@ class HomeShell extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Keeps the debounced Google Drive auto-backup listener alive only while
+    // the signed-in app shell is mounted.
+    ref.watch(driveAutoBackupProvider);
     final tokens = context.tokens;
     return Scaffold(
       body: navigationShell,

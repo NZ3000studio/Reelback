@@ -97,7 +97,12 @@ class BackupService {
   }
 
   Future<String> exportJson({bool pretty = true}) async {
-    final data = await exportData();
+    return encodeData(await exportData(), pretty: pretty);
+  }
+
+  /// Encodes already-exported data (used by Drive backup so the title count
+  /// and the JSON come from the same snapshot).
+  String encodeData(BackupData data, {bool pretty = true}) {
     final map = data.toJson();
     return pretty
         ? const JsonEncoder.withIndent('  ').convert(map)

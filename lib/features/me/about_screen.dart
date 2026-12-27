@@ -187,7 +187,7 @@ class AboutScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Your library, ratings, notes and watch dates live only on this device. There is no Reelback account and no analytics. Your TMDB token is kept in Android secure storage and is never included in backups.',
+                  'Your library, ratings, notes and watch dates live on this device. If you connect Google Drive, Reelback saves a backup file in your own Drive using access limited to files the app creates. There is no Reelback account, no analytics, and your TMDB token is kept in Android secure storage and is never included in backups.',
                   style: texts.bodyMedium?.copyWith(color: tokens.muted),
                 ),
               ],
