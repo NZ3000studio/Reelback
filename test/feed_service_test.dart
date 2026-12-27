@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reelback/data/db/app_database.dart';
+import 'package:reelback/data/db/metadata_cache_database.dart';
 import 'package:reelback/data/feed_service.dart';
 import 'package:reelback/data/library_repository.dart';
 import 'package:reelback/data/tmdb/tmdb_client.dart';
@@ -112,6 +113,7 @@ LibraryEntry watchedEntry({
 
 void main() {
   late AppDatabase db;
+  late MetadataCacheDatabase cacheDb;
   late LibraryRepository library;
   late ScriptedClient client;
   late TmdbRepository tmdb;
@@ -215,11 +217,12 @@ void main() {
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
+    cacheDb = MetadataCacheDatabase(NativeDatabase.memory());
     library = LibraryRepository(db: db);
     client = ScriptedClient(defaultHandler);
     tmdb = TmdbRepository(
       client: client,
-      db: db,
+      cacheDb: cacheDb,
       clock: () => DateTime(2026, 6, 1),
     );
     service = FeedService(
@@ -231,6 +234,7 @@ void main() {
 
   tearDown(() async {
     await db.close();
+    await cacheDb.close();
   });
 
   test('countryLanguageFor maps common countries', () {

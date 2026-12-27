@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reelback/data/db/app_database.dart';
+import 'package:reelback/data/db/metadata_cache_database.dart';
 import 'package:reelback/data/entry_builder.dart';
 import 'package:reelback/data/library_repository.dart';
 import 'package:reelback/data/tmdb/tmdb_client.dart';
@@ -22,7 +23,8 @@ void main() {
       await client.validateToken(token);
 
       final db = AppDatabase(NativeDatabase.memory());
-      final repo = TmdbRepository(client: client, db: db);
+      final cacheDb = MetadataCacheDatabase(NativeDatabase.memory());
+      final repo = TmdbRepository(client: client, cacheDb: cacheDb);
       final library = LibraryRepository(db: db);
 
       final search = await repo.search('Shrek');
@@ -77,6 +79,7 @@ void main() {
       expect(trending.results, isNotEmpty);
 
       await db.close();
+      await cacheDb.close();
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );

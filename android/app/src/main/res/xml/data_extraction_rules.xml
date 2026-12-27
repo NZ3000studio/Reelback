@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ Auto Backup and device-to-device transfer rules. Specifying an
+     include limits the backup to only the Drift database folder, so
+     secure-storage shared preferences (the TMDB token) and everything else
+     stay on-device. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="root" path="app_flutter" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="root" path="app_flutter" />
+    </device-transfer>
+</data-extraction-rules>

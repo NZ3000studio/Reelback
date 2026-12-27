@@ -1,6 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:reelback/data/db/app_database.dart';
+import 'package:reelback/data/db/metadata_cache_database.dart';
 import 'package:reelback/data/tmdb/tmdb_client.dart';
 import 'package:reelback/data/tmdb/tmdb_repository.dart';
 import 'package:reelback/domain/models.dart';
@@ -88,16 +88,16 @@ Map<String, dynamic> movieJson({String title = 'Shrek'}) => <String, dynamic>{
 };
 
 void main() {
-  late AppDatabase db;
+  late MetadataCacheDatabase db;
   late FakeTmdbClient client;
   late DateTime now;
   late TmdbRepository repo;
 
   setUp(() {
-    db = AppDatabase(NativeDatabase.memory());
+    db = MetadataCacheDatabase(NativeDatabase.memory());
     client = FakeTmdbClient();
     now = DateTime(2026, 1, 1);
-    repo = TmdbRepository(client: client, db: db, clock: () => now);
+    repo = TmdbRepository(client: client, cacheDb: db, clock: () => now);
   });
 
   tearDown(() async {

@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reelback/data/db/app_database.dart';
+import 'package:reelback/data/db/metadata_cache_database.dart';
 import 'package:reelback/data/time_machine_service.dart';
 import 'package:reelback/data/tmdb/tmdb_client.dart';
 import 'package:reelback/data/tmdb/tmdb_repository.dart';
@@ -166,13 +167,16 @@ void main() {
 
   group('TimeMachineService', () {
     late AppDatabase db;
+    late MetadataCacheDatabase cacheDb;
 
     setUp(() {
       db = AppDatabase(NativeDatabase.memory());
+      cacheDb = MetadataCacheDatabase(NativeDatabase.memory());
     });
 
     tearDown(() async {
       await db.close();
+      await cacheDb.close();
     });
 
     test(
@@ -207,7 +211,7 @@ void main() {
           return _page(const <Map<String, dynamic>>[]);
         });
         final service = TimeMachineService(
-          tmdb: TmdbRepository(client: client, db: db),
+          tmdb: TmdbRepository(client: client, cacheDb: cacheDb),
         );
         final era = TimeEra(
           index: 0,
@@ -261,7 +265,7 @@ void main() {
         return _page(const <Map<String, dynamic>>[]);
       });
       final service = TimeMachineService(
-        tmdb: TmdbRepository(client: client, db: db),
+        tmdb: TmdbRepository(client: client, cacheDb: cacheDb),
       );
       final era = TimeEra(
         index: 1,
@@ -285,7 +289,7 @@ void main() {
         throw const TmdbException.network();
       });
       final service = TimeMachineService(
-        tmdb: TmdbRepository(client: client, db: db),
+        tmdb: TmdbRepository(client: client, cacheDb: cacheDb),
       );
       final era = TimeEra(
         index: 0,
@@ -306,7 +310,7 @@ void main() {
         throw const TmdbException.network('offline');
       });
       final service = TimeMachineService(
-        tmdb: TmdbRepository(client: client, db: db),
+        tmdb: TmdbRepository(client: client, cacheDb: cacheDb),
       );
       final era = TimeEra(
         index: 0,

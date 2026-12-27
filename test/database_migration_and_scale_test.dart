@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -9,6 +10,17 @@ import 'package:reelback/data/settings_repository.dart';
 import 'package:reelback/domain/life_in_movies.dart';
 import 'package:reelback/domain/models.dart';
 import 'package:reelback/domain/taste.dart';
+
+class _NoOpUser extends QueryExecutorUser {
+  @override
+  int get schemaVersion => 2;
+
+  @override
+  Future<void> beforeOpen(
+    QueryExecutor executor,
+    OpeningDetails details,
+  ) async {}
+}
 
 LibraryEntry _makeEntry(int index) {
   final isTv = index % 5 == 0;
@@ -148,13 +160,9 @@ void main() {
       final tableNames = tables.map((r) => r.read<String>('name')).toSet();
       expect(
         tableNames,
-        containsAll(<String>{
-          'entries',
-          'metadata_cache',
-          'settings',
-          'saved_filters',
-        }),
+        containsAll(<String>{'entries', 'settings', 'saved_filters'}),
       );
+      expect(tableNames, isNot(contains('metadata_cache')));
 
       final reloaded = await lib2.byKey(603, MediaType.movie);
       expect(reloaded, isNotNull);
@@ -180,26 +188,20 @@ void main() {
     },
   );
 
-  test(
-    'migrates a v1 library to v2 and keeps every existing entry intact',
-    () async {
-      final dir = await Directory.systemTemp.createTemp('reelback_v1_');
-      addTearDown(() async {
-        if (await dir.exists()) await dir.delete(recursive: true);
-      });
-      final dbFile = File(p.join(dir.path, 'reelback.sqlite'));
+  test('migrates a v1 library to v3 and keeps every existing entry intact', () async {
+    final dir = await Directory.systemTemp.createTemp('reelback_v1_');
+    addTearDown(() async {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    });
+    final dbFile = File(p.join(dir.path, 'reelback.sqlite'));
 
-      final db = AppDatabase(
-        NativeDatabase(
-          dbFile,
-          setup: (db) {
-            final version = db
-                .select('PRAGMA user_version')
-                .single
-                .values
-                .single;
-            if (version != 0) return;
-            db.execute('''
+    final db = AppDatabase(
+      NativeDatabase(
+        dbFile,
+        setup: (db) {
+          final version = db.select('PRAGMA user_version').single.values.single;
+          if (version != 0) return;
+          db.execute('''
 CREATE TABLE entries (
   id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
   tmdb_id INTEGER NOT NULL,
@@ -236,67 +238,188 @@ CREATE TABLE entries (
   updated_at TEXT NOT NULL,
   UNIQUE(tmdb_id, media_type)
 )''');
-            db.execute('''
+          db.execute('''
 CREATE TABLE metadata_cache (
   key TEXT NOT NULL PRIMARY KEY,
   payload TEXT NOT NULL,
   fetched_at TEXT NOT NULL
 )''');
-            db.execute('''
+          db.execute('''
 CREATE TABLE settings (
   key TEXT NOT NULL PRIMARY KEY,
   value TEXT NOT NULL
 )''');
-            db.execute('''
+          db.execute('''
 CREATE TABLE saved_filters (
   id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
   filter_json TEXT NOT NULL,
   created_at TEXT NOT NULL
 )''');
-            db.execute(
-              "INSERT INTO entries (tmdb_id, media_type, status, title, release_year, genres, rating, loved, added_at, updated_at) "
-              "VALUES (77, 'movie', 'watched', 'Old Favourite', 1999, '[\"Drama\"]', 4.5, 1, "
-              "'2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z')",
-            );
-            db.execute('PRAGMA user_version = 1');
-          },
-        ),
+          db.execute(
+            "INSERT INTO entries (tmdb_id, media_type, status, title, release_year, genres, rating, loved, added_at, updated_at) "
+            "VALUES (77, 'movie', 'watched', 'Old Favourite', 1999, '[\"Drama\"]', 4.5, 1, "
+            "'2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z')",
+          );
+          db.execute('PRAGMA user_version = 1');
+        },
+      ),
+    );
+    addTearDown(db.close);
+    final library = LibraryRepository(db: db);
+
+    final migrated = await library.byKey(77, MediaType.movie);
+    expect(migrated, isNotNull);
+    expect(migrated!.title, 'Old Favourite');
+    expect(migrated.status, EntryStatus.watched);
+    expect(migrated.releaseYear, 1999);
+    expect(migrated.rating, 4.5);
+    expect(migrated.loved, isTrue);
+    expect(migrated.genres, <String>['Drama']);
+    // New v2 columns start empty and are writable right away.
+    expect(migrated.releaseDate, isNull);
+    expect(migrated.nextEpisode, isNull);
+    expect(migrated.watchSoonRank, isNull);
+    expect(migrated.progressSeason, isNull);
+    expect(migrated.metadataRefreshedAt, isNull);
+    final leftoverCache = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'metadata_cache'",
+        )
+        .get();
+    expect(leftoverCache, isEmpty);
+
+    final updated = await library.save(
+      migrated.copyWith(
+        releaseDate: '2026-12-25',
+        watchSoonRank: 1,
+        progressSeason: 1,
+        progressEpisode: 2,
+        metadataRefreshedAt: DateTime.utc(2026, 6, 1),
+      ),
+    );
+    final reloaded = await library.byKey(77, MediaType.movie);
+    expect(reloaded!.releaseDate, '2026-12-25');
+    expect(reloaded.watchSoonRank, 1);
+    expect(reloaded.progressSeason, 1);
+    expect(reloaded.progressEpisode, 2);
+    expect(reloaded.metadataRefreshedAt, updated.metadataRefreshedAt);
+    expect(reloaded.title, 'Old Favourite');
+  });
+
+  test(
+    'v2 migration drops the old TMDB cache table and shrinks the database file',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('reelback_v2_');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final dbFile = File(p.join(dir.path, 'reelback.sqlite'));
+
+      final legacy = NativeDatabase(
+        dbFile,
+        setup: (db) {
+          db.execute('''
+CREATE TABLE entries (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  tmdb_id INTEGER NOT NULL,
+  media_type TEXT NOT NULL,
+  status TEXT NOT NULL,
+  title TEXT NOT NULL,
+  original_title TEXT NULL,
+  poster_path TEXT NULL,
+  backdrop_path TEXT NULL,
+  release_year INTEGER NULL,
+  overview TEXT NULL,
+  genres TEXT NOT NULL DEFAULT '[]',
+  genre_ids TEXT NOT NULL DEFAULT '[]',
+  original_language TEXT NULL,
+  runtime INTEGER NULL,
+  seasons TEXT NOT NULL DEFAULT '[]',
+  collection_id INTEGER NULL,
+  collection_name TEXT NULL,
+  collection_poster_path TEXT NULL,
+  director TEXT NULL,
+  cast TEXT NOT NULL DEFAULT '[]',
+  providers TEXT NOT NULL DEFAULT '[]',
+  provider_ids TEXT NOT NULL DEFAULT ',',
+  enriched INTEGER NOT NULL DEFAULT 0,
+  rating REAL NULL,
+  loved INTEGER NOT NULL DEFAULT 0,
+  notes TEXT NULL,
+  watch_year INTEGER NULL,
+  watch_age INTEGER NULL,
+  rewatch_count INTEGER NOT NULL DEFAULT 0,
+  watched_seasons TEXT NULL,
+  release_date TEXT NULL,
+  next_episode TEXT NULL,
+  last_episode TEXT NULL,
+  show_status TEXT NULL,
+  watch_soon_rank INTEGER NULL,
+  progress_season INTEGER NULL,
+  progress_episode INTEGER NULL,
+  metadata_refreshed_at TEXT NULL,
+  source TEXT NOT NULL DEFAULT 'manual',
+  added_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(tmdb_id, media_type)
+)''');
+          db.execute('''
+CREATE TABLE metadata_cache (
+  key TEXT NOT NULL PRIMARY KEY,
+  payload TEXT NOT NULL,
+  fetched_at TEXT NOT NULL
+)''');
+          db.execute('''
+CREATE TABLE settings (
+  key TEXT NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL
+)''');
+          db.execute('''
+CREATE TABLE saved_filters (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  filter_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+)''');
+          db.execute(
+            "INSERT INTO entries (tmdb_id, media_type, status, title, added_at, updated_at) "
+            "VALUES (77, 'movie', 'watched', 'Old Favourite', "
+            "'2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z')",
+          );
+          final hugePayload = List<String>.filled(2 * 1024 * 1024, 'x').join();
+          db.execute(
+            'INSERT INTO metadata_cache (key, payload, fetched_at) VALUES (?, ?, ?)',
+            <Object>[
+              'movie:details:999',
+              hugePayload,
+              '2026-01-01T00:00:00.000Z',
+            ],
+          );
+          db.execute('PRAGMA user_version = 2');
+        },
       );
+      // Force the setup callback to run so the legacy file exists on disk.
+      await legacy.ensureOpen(_NoOpUser());
+      await legacy.close();
+      final sizeBefore = dbFile.lengthSync();
+      expect(sizeBefore, greaterThan(1024 * 1024));
+
+      final db = AppDatabase(NativeDatabase(dbFile));
       addTearDown(db.close);
       final library = LibraryRepository(db: db);
-
       final migrated = await library.byKey(77, MediaType.movie);
       expect(migrated, isNotNull);
       expect(migrated!.title, 'Old Favourite');
-      expect(migrated.status, EntryStatus.watched);
-      expect(migrated.releaseYear, 1999);
-      expect(migrated.rating, 4.5);
-      expect(migrated.loved, isTrue);
-      expect(migrated.genres, <String>['Drama']);
-      // New v2 columns start empty and are writable right away.
-      expect(migrated.releaseDate, isNull);
-      expect(migrated.nextEpisode, isNull);
-      expect(migrated.watchSoonRank, isNull);
-      expect(migrated.progressSeason, isNull);
-      expect(migrated.metadataRefreshedAt, isNull);
 
-      final updated = await library.save(
-        migrated.copyWith(
-          releaseDate: '2026-12-25',
-          watchSoonRank: 1,
-          progressSeason: 1,
-          progressEpisode: 2,
-          metadataRefreshedAt: DateTime.utc(2026, 6, 1),
-        ),
+      final tables = await db
+          .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .get();
+      expect(
+        tables.map((r) => r.read<String>('name')),
+        isNot(contains('metadata_cache')),
       );
-      final reloaded = await library.byKey(77, MediaType.movie);
-      expect(reloaded!.releaseDate, '2026-12-25');
-      expect(reloaded.watchSoonRank, 1);
-      expect(reloaded.progressSeason, 1);
-      expect(reloaded.progressEpisode, 2);
-      expect(reloaded.metadataRefreshedAt, updated.metadataRefreshedAt);
-      expect(reloaded.title, 'Old Favourite');
+      expect(dbFile.lengthSync(), lessThan(512 * 1024));
     },
   );
 

@@ -67,17 +67,6 @@ class Entries extends Table {
   ];
 }
 
-/// Cached TMDB JSON payloads. Details/credits/collections live up to 180 days.
-@DataClassName('MetadataRow')
-class MetadataCache extends Table {
-  TextColumn get key => text()();
-  TextColumn get payload => text()();
-  DateTimeColumn get fetchedAt => dateTime()();
-
-  @override
-  Set<Column<Object>> get primaryKey => <Column<Object>>{key};
-}
-
 @DataClassName('SettingRow')
 class Settings extends Table {
   TextColumn get key => text()();
@@ -95,7 +84,7 @@ class SavedFilters extends Table {
   DateTimeColumn get createdAt => dateTime()();
 }
 
-@DriftDatabase(tables: <Type>[Entries, MetadataCache, Settings, SavedFilters])
+@DriftDatabase(tables: <Type>[Entries, Settings, SavedFilters])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
@@ -103,7 +92,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.file() : super(driftDatabase(name: 'reelback'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration {
@@ -121,6 +110,14 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(entries, entries.progressSeason);
           await m.addColumn(entries, entries.progressEpisode);
           await m.addColumn(entries, entries.metadataRefreshedAt);
+        }
+        if (from < 3) {
+          // TMDB payloads moved to the disposable cache database. Drop the old
+          // table and compact the file once: SQLite keeps freed pages on disk,
+          // and a multi-hundred-MB library file would exceed Auto Backup's
+          // 25 MB per-app quota.
+          await customStatement('DROP TABLE IF EXISTS metadata_cache');
+          await customStatement('VACUUM');
         }
       },
       beforeOpen: (OpeningDetails details) async {

@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../domain/models.dart';
-import '../db/app_database.dart';
+import '../db/metadata_cache_database.dart';
 import 'tmdb_client.dart';
 import 'tmdb_models.dart';
 
@@ -16,7 +16,7 @@ import 'tmdb_models.dart';
 class TmdbRepository {
   TmdbRepository({
     required this.client,
-    required this.db,
+    required this.cacheDb,
     DateTime Function()? clock,
   }) : _now = clock ?? DateTime.now;
 
@@ -24,7 +24,7 @@ class TmdbRepository {
   static const Duration listTtl = Duration(hours: 24);
 
   final TmdbClient client;
-  final AppDatabase db;
+  final MetadataCacheDatabase cacheDb;
   final DateTime Function() _now;
 
   Future<Map<String, dynamic>> _cachedJson(
@@ -33,8 +33,8 @@ class TmdbRepository {
     required Future<Map<String, dynamic>> Function() fetch,
     bool forceRefresh = false,
   }) async {
-    final cached = await (db.select(
-      db.metadataCache,
+    final cached = await (cacheDb.select(
+      cacheDb.metadataCache,
     )..where((t) => t.key.equals(key))).getSingleOrNull();
     final now = _now();
 
@@ -56,8 +56,8 @@ class TmdbRepository {
 
     try {
       final fetched = await fetch();
-      await db
-          .into(db.metadataCache)
+      await cacheDb
+          .into(cacheDb.metadataCache)
           .insertOnConflictUpdate(
             MetadataCacheCompanion.insert(
               key: key,
@@ -389,14 +389,14 @@ class TmdbRepository {
 
   /// Removes all cached TMDB payloads so the next access re-fetches.
   Future<void> invalidateAll() async {
-    await db.delete(db.metadataCache).go();
+    await cacheDb.delete(cacheDb.metadataCache).go();
   }
 
   /// Drops cache entries older than [maxAge] (defaults to the 180-day rule).
   Future<int> pruneOlderThan(Duration maxAge) async {
     final cutoff = _now().subtract(maxAge);
-    return (db.delete(
-      db.metadataCache,
+    return (cacheDb.delete(
+      cacheDb.metadataCache,
     )..where((t) => t.fetchedAt.isSmallerThanValue(cutoff))).go();
   }
 }

@@ -260,7 +260,9 @@ class MeScreen extends ConsumerWidget {
                   key: const Key('me-backup'),
                   leading: const Icon(Icons.backup_rounded),
                   title: const Text('Backup & restore'),
-                  subtitle: const Text('Google Drive or a JSON file'),
+                  subtitle: const Text(
+                    'Automatic Android backup or a JSON file',
+                  ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => context.push('/me/backup'),
                 ),

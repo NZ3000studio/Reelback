@@ -2,7 +2,7 @@ name: reelback
 description: "Reelback — every movie and show you've ever watched, in one place."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 1.2.0+7
+version: 1.3.0+8
 
 environment:
   sdk: ^3.12.2
@@ -29,8 +29,6 @@ dependencies:
   intl: ^0.20.2
   collection: ^1.19.1
   sqlite3_flutter_libs: ^0.6.0+eol
-  google_sign_in: ^7.2.0
-
 dev_dependencies:
   flutter_test:
     sdk: flutter

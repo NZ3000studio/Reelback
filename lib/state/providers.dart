@@ -6,6 +6,7 @@ import '../core/theme/app_theme.dart';
 import '../data/app_files.dart';
 import '../data/backup_service.dart';
 import '../data/db/app_database.dart';
+import '../data/db/metadata_cache_database.dart';
 import '../data/enrichment_service.dart';
 import '../data/feed_service.dart';
 import '../data/import_service.dart';
@@ -28,6 +29,13 @@ final databaseProvider = Provider<AppDatabase>((ref) {
   return database;
 });
 
+/// Disposable TMDB response cache, stored outside the backed-up app documents.
+final metadataCacheDatabaseProvider = Provider<MetadataCacheDatabase>((ref) {
+  final database = MetadataCacheDatabase.file();
+  ref.onDispose(database.close);
+  return database;
+});
+
 final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
   return SettingsRepository(ref.watch(databaseProvider));
 });
@@ -35,7 +43,7 @@ final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
 final tmdbRepositoryProvider = Provider<TmdbRepository>((ref) {
   return TmdbRepository(
     client: ref.watch(tmdbClientProvider),
-    db: ref.watch(databaseProvider),
+    cacheDb: ref.watch(metadataCacheDatabaseProvider),
   );
 });
 

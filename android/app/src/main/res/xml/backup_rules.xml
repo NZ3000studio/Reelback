@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and lower. Specifying an include limits the backup to only the
+     Drift database folder, so secure-storage shared preferences (TMDB token)
+     and everything else stay on-device. -->
+<full-backup-content>
+    <include domain="root" path="app_flutter" />
+</full-backup-content>
