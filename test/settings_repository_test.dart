@@ -25,6 +25,7 @@ void main() {
     expect(settings.themeModeKey, 'dark');
     expect(settings.gridDensity, 3);
     expect(settings.listView, isFalse);
+    expect(settings.airDateNotifications, isFalse);
   });
 
   test('saveAll round-trips profile, onboarding, weights and prefs', () async {
@@ -54,6 +55,7 @@ void main() {
       themeModeKey: 'black',
       gridDensity: 5,
       listView: true,
+      airDateNotifications: true,
     );
 
     await repo.saveAll(settings);
@@ -76,16 +78,19 @@ void main() {
     expect(loaded.themeModeKey, 'black');
     expect(loaded.gridDensity, 5);
     expect(loaded.listView, isTrue);
+    expect(loaded.airDateNotifications, isTrue);
   });
 
   test('individual setters persist and grid density clamps', () async {
     await repo.saveThemeMode('light');
     await repo.saveGridDensity(99);
     await repo.saveListView(true);
+    await repo.saveAirDateNotifications(true);
     final loaded = await repo.load();
     expect(loaded.themeModeKey, 'light');
     expect(loaded.gridDensity, 6);
     expect(loaded.listView, isTrue);
+    expect(loaded.airDateNotifications, isTrue);
   });
 
   test('corrupt stored JSON falls back to defaults', () async {

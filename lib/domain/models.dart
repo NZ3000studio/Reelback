@@ -798,6 +798,7 @@ class AppSettings {
     this.themeModeKey = 'dark',
     this.gridDensity = 3,
     this.listView = false,
+    this.airDateNotifications = false,
   });
 
   final UserProfile profile;
@@ -807,6 +808,9 @@ class AppSettings {
   final int gridDensity;
   final bool listView;
 
+  /// Local reminders on episode air dates and watchlist release dates.
+  final bool airDateNotifications;
+
   AppSettings copyWith({
     UserProfile? profile,
     OnboardingState? onboarding,
@@ -814,6 +818,7 @@ class AppSettings {
     String? themeModeKey,
     int? gridDensity,
     bool? listView,
+    bool? airDateNotifications,
   }) {
     return AppSettings(
       profile: profile ?? this.profile,
@@ -822,6 +827,7 @@ class AppSettings {
       themeModeKey: themeModeKey ?? this.themeModeKey,
       gridDensity: gridDensity ?? this.gridDensity,
       listView: listView ?? this.listView,
+      airDateNotifications: airDateNotifications ?? this.airDateNotifications,
     );
   }
 }

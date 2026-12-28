@@ -140,6 +140,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _setNotifications(bool enabled) async {
+    final ok = await setAirDateNotificationsEnabled(ref, enabled);
+    if (!mounted) return;
+    if (!ok) {
+      showAppSnackBar(
+        context,
+        'Notifications are blocked. Allow them for Reelback in Android Settings → Apps → Reelback → Notifications.',
+      );
+      return;
+    }
+    showAppSnackBar(
+      context,
+      enabled
+          ? 'Air-date reminders on · one at 9:00 AM on each episode or release date.'
+          : 'Air-date reminders off.',
+    );
+  }
+
   Future<void> _clearLibrary() async {
     final total =
         ref.read(allEntriesProvider).value?.length ??
@@ -431,6 +449,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ref.read(appSettingsProvider.notifier).setListView(value),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          const _SettingsSectionTitle(
+            title: 'Notifications',
+            subtitle: 'Know when something you follow arrives.',
+          ),
+          AppCard(
+            key: const Key('settings-notifications-card'),
+            child: SwitchListTile(
+              key: const Key('settings-air-notifications'),
+              contentPadding: EdgeInsets.zero,
+              secondary: Icon(
+                settings.airDateNotifications
+                    ? Icons.notifications_active_rounded
+                    : Icons.notifications_none_rounded,
+                color: settings.airDateNotifications
+                    ? tokens.accent
+                    : tokens.muted,
+              ),
+              title: const Text('Air-date reminders'),
+              subtitle: const Text(
+                'One local notification at 9:00 AM on a tracked show’s next episode date or a watchlisted title’s release date.',
+              ),
+              value: settings.airDateNotifications,
+              onChanged: _setNotifications,
             ),
           ),
           const SizedBox(height: AppSpacing.xl),

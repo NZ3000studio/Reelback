@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme/app_theme.dart';
+import '../data/air_date_notifications.dart';
 import '../data/app_files.dart';
 import '../data/backup_service.dart';
 import '../data/db/app_database.dart';
@@ -15,6 +16,7 @@ import '../data/settings_repository.dart';
 import '../data/time_machine_service.dart';
 import '../data/tmdb/tmdb_models.dart';
 import '../data/tmdb/tmdb_repository.dart';
+import '../domain/air_notifications.dart';
 import '../domain/life_in_movies.dart';
 import '../domain/models.dart';
 import '../domain/taste.dart';
@@ -71,6 +73,11 @@ final enrichmentServiceProvider = Provider<EnrichmentService>((ref) {
 
 /// Picks and shares files (imports, backup, Taste DNA image card).
 final appFilesProvider = Provider<AppFiles>((ref) => const AppFiles());
+
+/// Local air-date reminders. Overridden in tests that exercise the toggle.
+final airDateNotifierProvider = Provider<AirDateNotifier>(
+  (ref) => LocalAirDateNotifier(),
+);
 
 final backupServiceProvider = Provider<BackupService>((ref) {
   return BackupService(
@@ -150,6 +157,13 @@ class AppSettingsController extends AsyncNotifier<AppSettings> {
     return _update(
       (s) => s.copyWith(listView: listView),
       (repo, next) => repo.saveListView(next.listView),
+    );
+  }
+
+  Future<void> setAirDateNotifications(bool enabled) {
+    return _update(
+      (s) => s.copyWith(airDateNotifications: enabled),
+      (repo, next) => repo.saveAirDateNotifications(next.airDateNotifications),
     );
   }
 
@@ -331,6 +345,31 @@ Future<int> refreshUpNextMetadata(WidgetRef ref, {bool force = false}) {
       .read(enrichmentServiceProvider)
       .refreshUpNext(region: region, force: force)
       .catchError((Object _) => 0);
+}
+
+/// Turns local air-date reminders on (after requesting permission) or off.
+/// Returns false only when notification permission was denied.
+Future<bool> setAirDateNotificationsEnabled(WidgetRef ref, bool enabled) async {
+  final notifier = ref.read(airDateNotifierProvider);
+  if (enabled) {
+    final granted = await notifier.requestPermission();
+    if (!granted) return false;
+  }
+  if (ref.read(appSettingsProvider).value == null) {
+    await ref.read(appSettingsProvider.future);
+  }
+  await ref.read(appSettingsProvider.notifier).setAirDateNotifications(enabled);
+  try {
+    if (enabled) {
+      final entries = await ref.read(libraryRepositoryProvider).all();
+      await notifier.sync(buildAirNotificationPlans(entries));
+    } else {
+      await notifier.cancelAll();
+    }
+  } catch (_) {
+    // Scheduling is best-effort; the setting still reflects the user's choice.
+  }
+  return true;
 }
 
 /// Kicks off background enrichment of entries missing metadata. Call after

@@ -33,4 +33,33 @@ void main() {
     );
     expect(rules, isNot(contains('domain="sharedpref"')));
   });
+
+  test('Android manifest wires scheduled local notifications', () {
+    final manifest = File(
+      'android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync();
+    expect(manifest, contains('android.permission.POST_NOTIFICATIONS'));
+    expect(manifest, contains('android.permission.RECEIVE_BOOT_COMPLETED'));
+    expect(
+      manifest,
+      contains(
+        'com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver',
+      ),
+    );
+    expect(
+      manifest,
+      contains(
+        'com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver',
+      ),
+    );
+    expect(
+      File(
+        'android/app/src/main/res/drawable/ic_stat_reelback.xml',
+      ).existsSync(),
+      isTrue,
+    );
+    final gradle = File('android/app/build.gradle.kts').readAsStringSync();
+    expect(gradle, contains('isCoreLibraryDesugaringEnabled = true'));
+    expect(gradle, contains('desugar_jdk_libs'));
+  });
 }

@@ -15,6 +15,7 @@ class SettingsRepository {
   static const String keyThemeMode = 'themeMode';
   static const String keyGridDensity = 'gridDensity';
   static const String keyListView = 'listView';
+  static const String keyAirDateNotifications = 'airDateNotifications';
 
   Future<Map<String, String>> _readAll() async {
     final rows = await db.select(db.settings).get();
@@ -75,6 +76,7 @@ class SettingsRepository {
     final themeKey = raw[keyThemeMode] ?? 'dark';
     final density = (int.tryParse(raw[keyGridDensity] ?? '') ?? 3).clamp(2, 6);
     final listView = raw[keyListView] == 'true';
+    final airDateNotifications = raw[keyAirDateNotifications] == 'true';
 
     return AppSettings(
       profile: profile,
@@ -83,6 +85,7 @@ class SettingsRepository {
       themeModeKey: themeKey,
       gridDensity: density,
       listView: listView,
+      airDateNotifications: airDateNotifications,
     );
   }
 
@@ -102,6 +105,9 @@ class SettingsRepository {
 
   Future<void> saveListView(bool value) => _write(keyListView, '$value');
 
+  Future<void> saveAirDateNotifications(bool value) =>
+      _write(keyAirDateNotifications, '$value');
+
   Future<void> saveAll(AppSettings settings) => _writeAll(<String, String>{
     keyProfile: jsonEncode(settings.profile.toJson()),
     keyOnboarding: jsonEncode(settings.onboarding.toJson()),
@@ -109,6 +115,7 @@ class SettingsRepository {
     keyThemeMode: settings.themeModeKey,
     keyGridDensity: '${settings.gridDensity.clamp(2, 6)}',
     keyListView: '${settings.listView}',
+    keyAirDateNotifications: '${settings.airDateNotifications}',
   });
 
   Future<void> clearLearning() async {

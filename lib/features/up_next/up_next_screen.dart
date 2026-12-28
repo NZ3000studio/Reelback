@@ -212,10 +212,34 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
     );
   }
 
+  Future<void> _toggleAirDateNotifications() async {
+    final current =
+        ref.read(appSettingsProvider).value?.airDateNotifications ?? false;
+    final enable = !current;
+    final ok = await setAirDateNotificationsEnabled(ref, enable);
+    if (!mounted) return;
+    if (!ok) {
+      showAppSnackBar(
+        context,
+        'Notifications are blocked. Allow them for Reelback in Android Settings → Apps → Reelback → Notifications.',
+      );
+      return;
+    }
+    showAppSnackBar(
+      context,
+      enable
+          ? 'Air-date reminders on · we’ll nudge you at 9:00 AM on the day.'
+          : 'Air-date reminders off.',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final tokens = context.tokens;
     final entriesAsync = ref.watch(allEntriesProvider);
     final allEntries = entriesAsync.value ?? const <LibraryEntry>[];
+    final notificationsOn =
+        ref.watch(appSettingsProvider).value?.airDateNotifications ?? false;
     final watchlist = allEntries
         .where((entry) => entry.status == EntryStatus.want)
         .toList(growable: false);
@@ -224,6 +248,19 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
       appBar: AppBar(
         title: const Text('Up Next'),
         actions: <Widget>[
+          IconButton(
+            key: const Key('up-next-notifications'),
+            tooltip: notificationsOn
+                ? 'Air-date reminders on'
+                : 'Air-date reminders off',
+            onPressed: _toggleAirDateNotifications,
+            icon: Icon(
+              notificationsOn
+                  ? Icons.notifications_active_rounded
+                  : Icons.notifications_none_rounded,
+              color: notificationsOn ? tokens.accent : null,
+            ),
+          ),
           IconButton(
             key: const Key('up-next-add'),
             tooltip: 'Add a title by hand',

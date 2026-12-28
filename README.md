@@ -11,6 +11,7 @@ Reelback is a private, offline-first Android app built with Flutter, Riverpod, `
 - **Library** — poster grid & list views with pinch-to-resize density, instant search, combinable filters, saved filter presets, multi-select bulk edit, and manual TMDB search.
 - **Title page** — parallax backdrop, hero poster, cast, trailer link, streaming providers (powered by JustWatch via TMDB), rating, notes, watch year/age, rewatch count, expandable TV seasons with episode-by-episode checklists, whole-season/show toggles, and collection progress.
 - **Up Next hub** — Continue watching with exact next-unwatched-episode progress (first gaps across partially watched seasons), one-tap episode marking, a three-title Watch soon queue (drag to reorder), a personal Coming soon release radar, and Tonight's Pick (which prefers your queue). Your full watchlist is one tap away, and you can add any movie or show by hand straight from search with Watched or Watchlist buttons.
+- **Air-date reminders** — optional local notifications (one at 9:00 AM on the date) for a tracked show's next episode and a watchlisted title's release date; toggle from the bell in Up Next or Settings → Notifications, with permission requested only when you turn them on.
 - **My Life in Movies** — chronological timeline grouped by year and age.
 - **Taste DNA** — total hours watched, top genres/actors/directors/decades/languages with charts and a shareable image card.
 - **Unfinished Business** — missing collection sequels and unwatched TV seasons.

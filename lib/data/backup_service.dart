@@ -35,6 +35,7 @@ class BackupData {
       'themeMode': settings.themeModeKey,
       'gridDensity': settings.gridDensity,
       'listView': settings.listView,
+      'airDateNotifications': settings.airDateNotifications,
     },
     'presets': presets
         .map(
@@ -170,6 +171,7 @@ class BackupService {
           : 'dark',
       gridDensity: density,
       listView: settingsMap['listView'] == true,
+      airDateNotifications: settingsMap['airDateNotifications'] == true,
     );
 
     final presets = <FilterPreset>[];
