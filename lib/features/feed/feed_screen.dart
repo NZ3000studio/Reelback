@@ -340,7 +340,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         data: (session) {
           if (session.items.isEmpty) {
             if (session.loadingMore) {
-              return const _FeedLoading(message: 'Finding more for you…');
+              return Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  const _FeedLoading(message: 'Finding more for you…'),
+                  _buildTopOverlay(context, session),
+                ],
+              );
             }
             return Stack(
               fit: StackFit.expand,
@@ -1818,7 +1824,7 @@ class _FeedEmpty extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(
-                        'You’ve cleared this batch. Tap below and I’ll search deeper for fresh movies and shows — or add more watched titles in your Library to sharpen the guesses.',
+                        'I looked a few times but couldn’t find anything new right now. Try looking deeper — or add more watched titles in your Library to sharpen the guesses.',
                         textAlign: TextAlign.center,
                         style: texts.bodyMedium?.copyWith(
                           color: Colors.white.withValues(alpha: 0.72),

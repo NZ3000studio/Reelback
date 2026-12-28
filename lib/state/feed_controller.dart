@@ -82,29 +82,89 @@ final feedControllerProvider =
     AsyncNotifierProvider<FeedController, FeedSession>(FeedController.new);
 
 class FeedController extends AsyncNotifier<FeedSession> {
-  /// How many deeper TMDB batches to try in one go before showing the empty
-  /// state. Usually the first batch already contains fresh titles.
+  /// How many deeper TMDB batches to try in one go before pausing between
+  /// automatic retry rounds. Usually the first batch already has fresh titles.
   static const int _batchAttempts = 4;
+
+  /// How many rounds to search automatically before showing the empty state.
+  static const int _autoRetryRounds = 3;
+
+  /// Pause between automatic retry rounds so transient failures can recover and
+  /// the loading state stays visible instead of flashing the empty screen.
+  static const Duration _autoRetryDelay = Duration(milliseconds: 600);
 
   /// Next unused discover batch. Batches walk deeper into TMDB so each
   /// load-more / refresh surfaces titles that were not in earlier pools.
   int _nextBatch = 0;
+
+  /// Incremented by [refresh] so an in-flight [loadMore] cannot overwrite the
+  /// refreshed session.
+  int _generation = 0;
 
   @override
   Future<FeedSession> build() async {
     // Read (not watch): settings changes (e.g. learned weights) must not
     // rebuild the session mid-feed.
     final settings = await ref.read(appSettingsProvider.future);
-    var batch = _nextBatch;
-    var items = const <FeedItem>[];
-    for (var attempt = 0; attempt < _batchAttempts; attempt++) {
-      items = await _loadQueue(settings: settings, pageBatch: batch);
-      batch++;
-      if (items.isNotEmpty) break;
-    }
-    _nextBatch = batch;
+    final items = await _loadFreshBatches(
+      settings: settings,
+      excludeKeys: const <String>{},
+      limit: 80,
+      rounds: _autoRetryRounds,
+    );
     _prefetchFrom(items, 0);
     return FeedSession(items: items);
+  }
+
+  /// Tries [rounds] groups of deeper TMDB batches, waiting briefly between
+  /// rounds when nothing fresh was found.
+  Future<List<FeedItem>> _loadFreshBatches({
+    required AppSettings settings,
+    required Set<String> excludeKeys,
+    required int limit,
+    required int rounds,
+    bool forceRefresh = false,
+  }) async {
+    var batch = _nextBatch;
+    var fresh = const <FeedItem>[];
+    try {
+      for (var round = 0; round < rounds; round++) {
+        for (var attempt = 0; attempt < _batchAttempts; attempt++) {
+          final more = await _loadQueue(
+            settings: settings,
+            excludeKeys: excludeKeys,
+            forceRefresh: forceRefresh,
+            limit: limit,
+            pageBatch: batch,
+          );
+          batch++;
+          fresh = more
+              .where((item) => !excludeKeys.contains(item.key))
+              .toList(growable: false);
+          if (fresh.isNotEmpty) break;
+        }
+        _nextBatch = batch;
+        if (fresh.isNotEmpty || round == rounds - 1) break;
+        await _waitBeforeRetry();
+        if (!ref.mounted) return const <FeedItem>[];
+      }
+    } finally {
+      _nextBatch = batch;
+    }
+    return fresh;
+  }
+
+  Future<void> _waitBeforeRetry() {
+    if (!ref.mounted) return Future<void>.value();
+    final completer = Completer<void>();
+    final timer = Timer(_autoRetryDelay, () {
+      if (!completer.isCompleted) completer.complete();
+    });
+    ref.onDispose(() {
+      timer.cancel();
+      if (!completer.isCompleted) completer.complete();
+    });
+    return completer.future;
   }
 
   Future<List<FeedItem>> _loadQueue({
@@ -290,27 +350,21 @@ class FeedController extends AsyncNotifier<FeedSession> {
   Future<void> loadMore() async {
     final session = state.value;
     if (session == null || session.loadingMore) return;
+    final generation = _generation;
     state = AsyncData(session.copyWith(loadingMore: true));
-    var batch = _nextBatch;
     try {
       final existing = session.items.map((item) => item.key).toSet();
       final settings =
           ref.read(appSettingsProvider).value ?? const AppSettings();
-      var fresh = const <FeedItem>[];
-      for (var attempt = 0; attempt < _batchAttempts; attempt++) {
-        final more = await _loadQueue(
-          settings: settings,
-          excludeKeys: existing,
-          limit: 40,
-          pageBatch: batch,
-        );
-        batch++;
-        fresh = more
-            .where((item) => !existing.contains(item.key))
-            .toList(growable: false);
-        if (fresh.isNotEmpty) break;
-      }
-      _nextBatch = batch;
+      // Once the session is empty, automatically keep looking a few rounds
+      // before showing the manual empty state.
+      final fresh = await _loadFreshBatches(
+        settings: settings,
+        excludeKeys: existing,
+        limit: 40,
+        rounds: session.items.isEmpty ? _autoRetryRounds : 1,
+      );
+      if (!ref.mounted || generation != _generation) return;
       final latest = state.value ?? session;
       final latestKeys = latest.items.map((item) => item.key).toSet();
       final uniqueFresh = fresh
@@ -320,6 +374,7 @@ class FeedController extends AsyncNotifier<FeedSession> {
       state = AsyncData(latest.copyWith(items: merged, loadingMore: false));
       _prefetchFrom(merged, latest.index);
     } catch (_) {
+      if (!ref.mounted || generation != _generation) return;
       final latest = state.value ?? session;
       state = AsyncData(latest.copyWith(loadingMore: false));
     }
@@ -328,25 +383,23 @@ class FeedController extends AsyncNotifier<FeedSession> {
   /// Rebuilds the feed from the next deeper batch, so even a fully answered
   /// feed finds fresh titles instead of repeating the same pool.
   Future<void> refresh({bool forceRefresh = false}) async {
+    final generation = ++_generation;
     state = const AsyncLoading();
-    var batch = _nextBatch;
     try {
       final settings =
           ref.read(appSettingsProvider).value ?? const AppSettings();
-      var items = const <FeedItem>[];
-      for (var attempt = 0; attempt < _batchAttempts; attempt++) {
-        items = await _loadQueue(
-          settings: settings,
-          forceRefresh: forceRefresh,
-          pageBatch: batch,
-        );
-        batch++;
-        if (items.isNotEmpty) break;
-      }
-      _nextBatch = batch;
+      final items = await _loadFreshBatches(
+        settings: settings,
+        excludeKeys: const <String>{},
+        limit: 80,
+        rounds: _autoRetryRounds,
+        forceRefresh: forceRefresh,
+      );
+      if (!ref.mounted || generation != _generation) return;
       _prefetchFrom(items, 0);
       state = AsyncData(FeedSession(items: items));
     } catch (error, stack) {
+      if (!ref.mounted || generation != _generation) return;
       state = AsyncError<FeedSession>(error, stack);
     }
   }

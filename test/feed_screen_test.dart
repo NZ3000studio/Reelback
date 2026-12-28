@@ -134,8 +134,15 @@ Future<void> pumpFeed(
     ),
   );
   await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
-  await tester.pump(const Duration(milliseconds: 400));
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
+Future<void> pumpFeedRetries(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
 }
 
 void main() {
@@ -384,7 +391,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('empty state Look for more advances to the next TMDB batch', (
+  testWidgets('empty feed automatically retries and finds a deeper batch', (
     tester,
   ) async {
     final batched = FakeFeedService(
@@ -398,19 +405,92 @@ void main() {
     await tester.tap(find.byKey(const Key('feed-not-seen')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('That’s everything for now'), findsOneWidget);
-    expect(find.text('Fresh Movie'), findsNothing);
+    // It keeps looking automatically instead of showing the empty state.
+    expect(find.text('Finding more for you…'), findsOneWidget);
+    expect(find.text('That’s everything for now'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('feed-empty-refresh')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 400));
+    await pumpFeedRetries(tester);
 
     expect(batched.requestedBatches, contains(5));
     expect(find.text('Fresh Movie'), findsOneWidget);
+    expect(find.text('That’s everything for now'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('empty first queue retries automatically until titles appear', (
+    tester,
+  ) async {
+    final batched = FakeFeedService(
+      const <FeedItem>[],
+      extraByBatch: <int, List<FeedItem>>{
+        5: <FeedItem>[item(5, 'Fresh Movie')],
+      },
+    );
+    await pumpFeed(tester, db: db, feed: batched);
+
+    expect(batched.requestedBatches, contains(5));
+    expect(find.text('Fresh Movie'), findsOneWidget);
+    expect(find.text('That’s everything for now'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('refresh retries automatically until a deeper batch loads', (
+    tester,
+  ) async {
+    final batched = FakeFeedService(
+      <FeedItem>[item(1, 'First Movie')],
+      extraByBatch: <int, List<FeedItem>>{
+        6: <FeedItem>[item(6, 'Refreshed Movie')],
+      },
+    );
+    await pumpFeed(tester, db: db, feed: batched);
+
+    await tester.tap(find.byKey(const Key('feed-refresh')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Finding something you’ve seen…'), findsOneWidget);
+
+    await pumpFeedRetries(tester);
+
+    expect(batched.requestedBatches, contains(6));
+    expect(find.text('Refreshed Movie'), findsOneWidget);
+    expect(find.text('That’s everything for now'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('empty state Look for more searches deeper after auto retries', (
+    tester,
+  ) async {
+    final batched = FakeFeedService(
+      <FeedItem>[item(1, 'First Movie')],
+      extraByBatch: <int, List<FeedItem>>{
+        13: <FeedItem>[item(13, 'Deeper Movie')],
+      },
+    );
+    await pumpFeed(tester, db: db, feed: batched);
+
+    await tester.tap(find.byKey(const Key('feed-not-seen')));
+    await tester.pump();
+    await pumpFeedRetries(tester);
+
+    expect(find.text('That’s everything for now'), findsOneWidget);
+    expect(find.text('Deeper Movie'), findsNothing);
+    expect(batched.requestedBatches, contains(12));
+
+    await tester.tap(find.byKey(const Key('feed-empty-refresh')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(batched.requestedBatches, contains(13));
+    expect(find.text('Deeper Movie'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
@@ -470,7 +550,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('answering the last card shows the empty state', (tester) async {
+  testWidgets('answering the last card retries a few times before empty', (
+    tester,
+  ) async {
     final single = FakeFeedService(<FeedItem>[item(1, 'Only Movie')]);
     await pumpFeed(tester, db: db, feed: single);
     expect(find.text('Only Movie'), findsOneWidget);
@@ -478,10 +560,16 @@ void main() {
     await tester.tap(find.byKey(const Key('feed-not-interested')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Finding more for you…'), findsOneWidget);
+
+    await pumpFeedRetries(tester);
 
     final saved = await library.byKey(1, MediaType.movie);
     expect(saved!.status, EntryStatus.notInterested);
+    expect(
+      single.requestedBatches,
+      containsAll(<int>[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
+    );
     expect(find.text('That’s everything for now'), findsOneWidget);
     expect(find.byKey(const Key('feed-empty-refresh')), findsOneWidget);
 
