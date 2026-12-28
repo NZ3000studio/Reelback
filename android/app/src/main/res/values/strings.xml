@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_title">Reelback pick</string>
+    <string name="widget_description">See Tonight\'s Pick, your next episode or a random watchlist title.</string>
+    <string name="widget_config_title">Reelback widget</string>
+    <string name="widget_config_subtitle">Choose what this widget shows on your home screen. You can change it again by dragging the widget onto the edit control.</string>
+    <string name="widget_mode_smart">Smart (Recommended)</string>
+    <string name="widget_mode_next">Next episode</string>
+    <string name="widget_mode_tonight">Tonight\'s Pick</string>
+    <string name="widget_mode_random">Random watchlist pick</string>
+    <string name="widget_config_smart_hint">Smart shows your next episode when a show is in progress, otherwise Tonight\'s Pick from your watchlist.</string>
+    <string name="widget_done">Done</string>
+    <string name="widget_cancel">Cancel</string>
+    <string name="widget_empty_generic_eyebrow">Reelback</string>
+    <string name="widget_empty_generic_title">Nothing queued yet</string>
+    <string name="widget_empty_generic_subtitle">Open Reelback to add something to watch.</string>
+    <string name="widget_empty_next_title">No episode queued</string>
+    <string name="widget_empty_next_subtitle">Open Reelback to track a show in Up Next.</string>
+    <string name="widget_empty_tonight_title">No pick yet</string>
+    <string name="widget_empty_tonight_subtitle">Add something to your watchlist in Reelback.</string>
+    <string name="widget_empty_random_eyebrow">From your watchlist</string>
+    <string name="widget_empty_random_title">Watchlist is empty</string>
+    <string name="widget_empty_random_subtitle">Add something to your watchlist in Reelback.</string>
+</resources>

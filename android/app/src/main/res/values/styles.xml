@@ -19,4 +19,10 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <style name="WidgetConfigTheme" parent="@android:style/Theme.Material">
+        <item name="android:windowBackground">@color/widget_background_color</item>
+        <item name="android:colorAccent">@color/widget_accent</item>
+        <item name="android:statusBarColor">@color/widget_background_color</item>
+        <item name="android:navigationBarColor">@color/widget_background_color</item>
+    </style>
 </resources>

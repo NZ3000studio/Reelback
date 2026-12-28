@@ -5,6 +5,7 @@ import 'core/theme/app_theme.dart';
 import 'domain/air_notifications.dart';
 import 'domain/models.dart';
 import 'router/app_router.dart';
+import 'state/home_widget_sync.dart';
 import 'state/providers.dart';
 
 class ReelbackApp extends ConsumerWidget {
@@ -20,8 +21,9 @@ class ReelbackApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.forMode(themeMode),
       routerConfig: router,
-      builder: (context, child) =>
-          _AirNotificationsHost(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => HomeWidgetHost(
+        child: _AirNotificationsHost(child: child ?? const SizedBox.shrink()),
+      ),
     );
   }
 }

@@ -16,6 +16,7 @@ Reelback is a private, offline-first Android app built with Flutter, Riverpod, `
 - **Taste DNA** — total hours watched, top genres/actors/directors/decades/languages with charts and a shareable image card.
 - **Unfinished Business** — missing collection sequels and unwatched TV seasons.
 - **Custom lists** — make personal lists like “Halloween” or “Top 100”, add titles from any title page or your library, drag to reorder, and see movie/episode-aware progress at a glance.
+- **Home screen widget** — add the Reelback widget from your launcher to see your next episode, Tonight’s Pick, or a random watchlist title. Pick the mode when adding it and reconfigure it any time.
 - **CSV Import** — import IMDb (`ratings.csv` / `watchlist.csv`), Letterboxd (`watched.csv` / `ratings.csv` / `diary.csv`), and Netflix (`ViewingActivity.csv`) exports with TMDB matching and duplicate protection.
 - **Automatic Google backup & JSON Backup** — Reelback participates in Android Auto Backup, so Android saves your library, custom lists, profile, settings, and filter presets to the Google account configured for device backup and restores them automatically on reinstall or a new phone (no Google Cloud project or Reelback account needed). You can also export/import a local JSON file with merge or replace. The TMDB token is kept in secure storage and is never included in backups.
 - **Themes** — Cinema dark (default), True black, and Light, with RTL-safe layouts.

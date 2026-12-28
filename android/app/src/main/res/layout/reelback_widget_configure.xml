@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/widget_background_color"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/widget_config_title"
+        android:textColor="@color/widget_text_primary"
+        android:textSize="24sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/widget_config_subtitle"
+        android:textColor="@color/widget_text_muted"
+        android:textSize="14sp" />
+
+    <RadioGroup
+        android:id="@+id/widget_config_modes"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:orientation="vertical">
+
+        <RadioButton
+            android:id="@+id/widget_config_mode_smart"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:checked="true"
+            android:text="@string/widget_mode_smart"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="16sp" />
+
+        <RadioButton
+            android:id="@+id/widget_config_mode_next"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="@string/widget_mode_next"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="16sp" />
+
+        <RadioButton
+            android:id="@+id/widget_config_mode_tonight"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="@string/widget_mode_tonight"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="16sp" />
+
+        <RadioButton
+            android:id="@+id/widget_config_mode_random"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="@string/widget_mode_random"
+            android:textColor="@color/widget_text_primary"
+            android:textSize="16sp" />
+    </RadioGroup>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/widget_config_smart_hint"
+        android:textColor="@color/widget_text_muted"
+        android:textSize="13sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/widget_config_cancel"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="@string/widget_cancel" />
+
+        <Button
+            android:id="@+id/widget_config_save"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:text="@string/widget_done" />
+    </LinearLayout>
+</LinearLayout>

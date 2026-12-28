@@ -11,6 +11,7 @@ import '../data/db/app_database.dart';
 import '../data/db/metadata_cache_database.dart';
 import '../data/enrichment_service.dart';
 import '../data/feed_service.dart';
+import '../data/home_widget_bridge.dart';
 import '../data/import_service.dart';
 import '../data/library_repository.dart';
 import '../data/settings_repository.dart';
@@ -83,6 +84,11 @@ final appFilesProvider = Provider<AppFiles>((ref) => const AppFiles());
 /// Local air-date reminders. Overridden in tests that exercise the toggle.
 final airDateNotifierProvider = Provider<AirDateNotifier>(
   (ref) => LocalAirDateNotifier(),
+);
+
+/// Pushes the home-screen widget snapshot to Android. Overridden in tests.
+final homeWidgetBridgeProvider = Provider<HomeWidgetBridge>(
+  (ref) => PlatformHomeWidgetBridge(),
 );
 
 final backupServiceProvider = Provider<BackupService>((ref) {
