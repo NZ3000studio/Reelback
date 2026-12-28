@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import '../domain/custom_lists.dart';
 import '../domain/models.dart';
+import 'custom_list_repository.dart';
 import 'library_repository.dart';
 import 'settings_repository.dart';
 
@@ -9,19 +11,22 @@ const int backupSchemaVersion = 1;
 /// How an imported backup is combined with what is already on the device.
 enum BackupImportMode { merge, replace }
 
-/// Everything in a Reelback backup: library, preferences and saved filters.
+/// Everything in a Reelback backup: library, preferences, saved filters and
+/// custom lists.
 class BackupData {
   const BackupData({
     required this.exportedAt,
     required this.entries,
     required this.settings,
     required this.presets,
+    this.lists = const <CustomListWithItems>[],
   });
 
   final DateTime exportedAt;
   final List<LibraryEntry> entries;
   final AppSettings settings;
   final List<FilterPreset> presets;
+  final List<CustomListWithItems> lists;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'app': 'reelback',
@@ -46,6 +51,7 @@ class BackupData {
           },
         )
         .toList(),
+    'lists': lists.map((entry) => entry.toJson()).toList(),
   };
 }
 
@@ -57,6 +63,8 @@ class BackupImportResult {
     this.skipped = 0,
     this.presetsAdded = 0,
     this.presetsReplaced = 0,
+    this.listsAdded = 0,
+    this.listsReplaced = 0,
     this.settingsApplied = false,
   });
 
@@ -66,6 +74,8 @@ class BackupImportResult {
   final int skipped;
   final int presetsAdded;
   final int presetsReplaced;
+  final int listsAdded;
+  final int listsReplaced;
   final bool settingsApplied;
 
   int get totalEntries => added + updated;
@@ -78,22 +88,27 @@ class BackupService {
   BackupService({
     required this.library,
     required this.settingsRepo,
+    this.customLists,
     DateTime Function()? clock,
   }) : _now = clock ?? DateTime.now;
 
   final LibraryRepository library;
   final SettingsRepository settingsRepo;
+  final CustomListRepository? customLists;
   final DateTime Function() _now;
 
   Future<BackupData> exportData() async {
     final entries = await library.all();
     final presets = await library.presets();
     final settings = await settingsRepo.load();
+    final lists =
+        await customLists?.allWithItems() ?? const <CustomListWithItems>[];
     return BackupData(
       exportedAt: _now(),
       entries: entries,
       settings: settings,
       presets: presets,
+      lists: lists,
     );
   }
 
@@ -195,6 +210,19 @@ class BackupService {
       }
     }
 
+    final lists = <CustomListWithItems>[];
+    final rawLists = map['lists'];
+    if (rawLists is List) {
+      for (final item in rawLists) {
+        if (item is! Map) continue;
+        final parsed = CustomListWithItems.fromBackupJson(
+          Map<String, dynamic>.from(item),
+          fallbackTime: _now(),
+        );
+        if (parsed != null) lists.add(parsed);
+      }
+    }
+
     final exportedAt =
         DateTime.tryParse(map['exportedAt']?.toString() ?? '') ?? _now();
     return BackupData(
@@ -202,6 +230,7 @@ class BackupService {
       entries: entries,
       settings: settings,
       presets: presets,
+      lists: lists,
     );
   }
 
@@ -262,11 +291,13 @@ class BackupService {
     await library.clearAll();
     await library.saveAll(data.entries, preserveTimestamps: true);
     await library.replacePresets(data.presets);
+    await customLists?.replaceAll(data.lists);
     await settingsRepo.saveAll(data.settings);
     return BackupImportResult(
       mode: BackupImportMode.replace,
       added: data.entries.length,
       presetsReplaced: data.presets.length,
+      listsReplaced: data.lists.length,
       settingsApplied: true,
     );
   }
@@ -336,12 +367,57 @@ class BackupService {
       presetsAdded++;
     }
 
+    var listsAdded = 0;
+    final listRepo = customLists;
+    if (listRepo != null && data.lists.isNotEmpty) {
+      final localLists = await listRepo.allWithItems();
+      final byName = <String, CustomListWithItems>{
+        for (final entry in localLists)
+          entry.list.name.trim().toLowerCase(): entry,
+      };
+      for (final incoming in data.lists) {
+        final key = incoming.list.name.trim().toLowerCase();
+        final currentList = byName[key];
+        if (currentList == null) {
+          final imported = CustomListWithItems(
+            list: incoming.list,
+            items: incoming.items,
+          );
+          final created = await listRepo.importList(imported);
+          byName[key] = CustomListWithItems(
+            list: created,
+            items: incoming.items,
+          );
+          listsAdded++;
+        } else {
+          final listId = currentList.list.id;
+          if (listId == null) continue;
+          final existingKeys = <String>{
+            for (final item in currentList.items) item.key,
+          };
+          for (final item in incoming.items) {
+            if (!existingKeys.add(item.key)) continue;
+            await listRepo.addItem(
+              listId,
+              tmdbId: item.tmdbId,
+              mediaType: item.mediaType,
+              title: item.title,
+              posterPath: item.posterPath,
+              releaseYear: item.releaseYear,
+              addedAt: item.addedAt,
+            );
+          }
+        }
+      }
+    }
+
     return BackupImportResult(
       mode: BackupImportMode.merge,
       added: added,
       updated: updated,
       skipped: skipped,
       presetsAdded: presetsAdded,
+      listsAdded: listsAdded,
       settingsApplied: settingsApplied,
     );
   }

@@ -379,11 +379,14 @@ class LibraryRepository {
     await (db.delete(db.entries)..where((t) => t.id.isIn(list))).go();
   }
 
-  /// Removes every entry and saved filter preset (profile and prefs stay).
+  /// Removes every entry, saved filter preset and custom list (profile and
+  /// prefs stay).
   Future<void> clearAll() async {
     await db.transaction(() async {
+      await db.delete(db.customListItems).go();
       await db.delete(db.entries).go();
       await db.delete(db.savedFilters).go();
+      await db.delete(db.customLists).go();
     });
   }
 

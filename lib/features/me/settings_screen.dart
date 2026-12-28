@@ -167,7 +167,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context,
       title: 'Clear your library?',
       message:
-          'This removes $total ${total == 1 ? 'title' : 'titles'} and your saved filters from this device. Your profile, theme and settings stay. This can’t be undone.',
+          'This removes $total ${total == 1 ? 'title' : 'titles'}, your custom lists and saved filters from this device. Your profile, theme and settings stay. This can’t be undone.',
       confirmLabel: 'Clear library',
       destructive: true,
     );

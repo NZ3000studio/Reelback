@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../core/theme/app_theme.dart';
 import '../features/library/library_screen.dart';
+import '../features/lists/list_detail_screen.dart';
+import '../features/lists/lists_screen.dart';
 import '../features/me/about_screen.dart';
 import '../features/me/backup_screen.dart';
 import '../features/me/import_screen.dart';
@@ -73,6 +75,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/search',
         builder: (context, state) => const SearchScreen(),
+      ),
+      GoRoute(path: '/lists', builder: (context, state) => const ListsScreen()),
+      GoRoute(
+        path: '/lists/:id',
+        builder: (context, state) {
+          final id = int.tryParse(state.pathParameters['id'] ?? '');
+          if (id == null || id <= 0) {
+            return const ListsScreen();
+          }
+          return CustomListDetailScreen(listId: id);
+        },
       ),
       GoRoute(
         path: '/me/life',

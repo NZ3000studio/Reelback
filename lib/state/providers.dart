@@ -6,6 +6,7 @@ import '../core/theme/app_theme.dart';
 import '../data/air_date_notifications.dart';
 import '../data/app_files.dart';
 import '../data/backup_service.dart';
+import '../data/custom_list_repository.dart';
 import '../data/db/app_database.dart';
 import '../data/db/metadata_cache_database.dart';
 import '../data/enrichment_service.dart';
@@ -17,6 +18,7 @@ import '../data/time_machine_service.dart';
 import '../data/tmdb/tmdb_models.dart';
 import '../data/tmdb/tmdb_repository.dart';
 import '../domain/air_notifications.dart';
+import '../domain/custom_lists.dart';
 import '../domain/life_in_movies.dart';
 import '../domain/models.dart';
 import '../domain/taste.dart';
@@ -53,6 +55,10 @@ final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
   return LibraryRepository(db: ref.watch(databaseProvider));
 });
 
+final customListRepositoryProvider = Provider<CustomListRepository>((ref) {
+  return CustomListRepository(db: ref.watch(databaseProvider));
+});
+
 final feedServiceProvider = Provider<FeedService>((ref) {
   return FeedService(
     tmdb: ref.watch(tmdbRepositoryProvider),
@@ -83,6 +89,7 @@ final backupServiceProvider = Provider<BackupService>((ref) {
   return BackupService(
     library: ref.watch(libraryRepositoryProvider),
     settingsRepo: ref.watch(settingsRepositoryProvider),
+    customLists: ref.watch(customListRepositoryProvider),
   );
 });
 
@@ -257,6 +264,52 @@ final tmdbCollectionProvider = FutureProvider.family<TmdbCollection, int>(
 /// Saved filter presets, reactive.
 final filterPresetsProvider = StreamProvider<List<FilterPreset>>((ref) {
   return ref.watch(libraryRepositoryProvider).watchPresets();
+});
+
+/// Custom list metadata, reactive (newest list first).
+final customListsProvider = StreamProvider<List<CustomList>>((ref) {
+  return ref.watch(customListRepositoryProvider).watchLists();
+});
+
+/// Every custom list item across all lists, reactive.
+final customListItemsProvider = StreamProvider<List<CustomListItem>>((ref) {
+  return ref.watch(customListRepositoryProvider).watchItems();
+});
+
+/// Custom lists joined with live library entries and progress, reactive.
+final customListSummariesProvider = Provider<List<CustomListSummary>>((ref) {
+  final lists = ref.watch(customListsProvider).value ?? const <CustomList>[];
+  final items =
+      ref.watch(customListItemsProvider).value ?? const <CustomListItem>[];
+  final entries = ref.watch(allEntriesProvider).value ?? const <LibraryEntry>[];
+  return buildCustomListSummaries(lists: lists, items: items, entries: entries);
+});
+
+/// One custom list with items and progress (null if it no longer exists).
+final customListDetailProvider = Provider.family<CustomListSummary?, int>((
+  ref,
+  id,
+) {
+  final summaries = ref.watch(customListSummariesProvider);
+  for (final summary in summaries) {
+    if (summary.list.id == id) return summary;
+  }
+  return null;
+});
+
+/// Ids of the custom lists that contain one title.
+final titleCustomListsProvider = Provider.family<List<int>, EntryKey>((
+  ref,
+  key,
+) {
+  final items =
+      ref.watch(customListItemsProvider).value ?? const <CustomListItem>[];
+  return items
+      .where(
+        (item) => item.tmdbId == key.tmdbId && item.mediaType == key.mediaType,
+      )
+      .map((item) => item.listId)
+      .toList(growable: false);
 });
 
 /// Facets (distinct genres, actors, directors, providers, years) for filters.

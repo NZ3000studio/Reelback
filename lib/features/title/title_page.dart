@@ -16,6 +16,7 @@ import '../../domain/models.dart';
 import '../../domain/up_next.dart';
 import '../../state/library_actions.dart';
 import '../../state/providers.dart';
+import '../lists/list_sheets.dart';
 
 /// Full title page: backdrop parallax, hero poster, cast, trailer, streaming
 /// providers (JustWatch), personal rating/notes/dates/rewatches, TV season
@@ -614,6 +615,12 @@ class _TitlePageState extends ConsumerState<TitlePage> {
     final region = settings.profile.countryCode;
     final seasons = _regularSeasons(details);
     final entryWatched = entry != null && entry.status == EntryStatus.watched;
+    final customListIds = ref.watch(
+      titleCustomListsProvider((
+        tmdbId: widget.tmdbId,
+        mediaType: widget.mediaType,
+      )),
+    );
 
     return CustomScrollView(
       controller: _scrollController,
@@ -763,6 +770,32 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                       ),
                     ),
                 ],
+                const SizedBox(height: AppSpacing.sm),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    key: const Key('title-add-to-list'),
+                    onPressed: () => showListsPickerForTitle(
+                      context,
+                      ListTitleDraft(
+                        tmdbId: widget.tmdbId,
+                        mediaType: widget.mediaType,
+                        title: summary.title,
+                        posterPath: posterPath,
+                        releaseYear: summary.releaseYear,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, AppSpacing.touch),
+                    ),
+                    icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                    label: Text(
+                      customListIds.isEmpty
+                          ? 'Add to list'
+                          : 'In ${customListIds.length} ${customListIds.length == 1 ? 'list' : 'lists'} · Edit',
+                    ),
+                  ),
+                ),
                 _TitleUpNextInfo(
                   details: details,
                   entry: entry,

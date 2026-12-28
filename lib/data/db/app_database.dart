@@ -87,7 +87,36 @@ class SavedFilters extends Table {
   DateTimeColumn get createdAt => dateTime()();
 }
 
-@DriftDatabase(tables: <Type>[Entries, Settings, SavedFilters])
+@DataClassName('CustomListRow')
+class CustomLists extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+}
+
+@DataClassName('CustomListItemRow')
+class CustomListItems extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get listId =>
+      integer().references(CustomLists, #id, onDelete: KeyAction.cascade)();
+  IntColumn get tmdbId => integer()();
+  TextColumn get mediaType => text()();
+  TextColumn get title => text()();
+  TextColumn get posterPath => text().nullable()();
+  IntColumn get releaseYear => integer().nullable()();
+  IntColumn get position => integer()();
+  DateTimeColumn get addedAt => dateTime()();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => <Set<Column<Object>>>[
+    <Column<Object>>{listId, tmdbId, mediaType},
+  ];
+}
+
+@DriftDatabase(
+  tables: <Type>[Entries, Settings, SavedFilters, CustomLists, CustomListItems],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
@@ -95,7 +124,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.file() : super(driftDatabase(name: 'reelback'));
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration {
@@ -124,6 +153,10 @@ class AppDatabase extends _$AppDatabase {
         }
         if (from < 4) {
           await m.addColumn(entries, entries.watchedEpisodes);
+        }
+        if (from < 5) {
+          await m.createTable(customLists);
+          await m.createTable(customListItems);
         }
       },
       beforeOpen: (OpeningDetails details) async {

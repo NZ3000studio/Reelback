@@ -230,6 +230,13 @@ class MeScreen extends ConsumerWidget {
                 onTap: () => context.push('/me/unfinished'),
               ),
               _FeatureCard(
+                key: const Key('me-lists'),
+                icon: Icons.playlist_play_rounded,
+                title: 'My Lists',
+                subtitle: 'Custom lists & progress',
+                onTap: () => context.push('/lists'),
+              ),
+              _FeatureCard(
                 key: const Key('me-watchlist'),
                 icon: Icons.nightlight_round_rounded,
                 title: 'Tonight’s Pick',

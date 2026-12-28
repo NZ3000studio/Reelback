@@ -113,7 +113,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         context,
         title: 'Replace your library?',
         message:
-            'Your current library and saved filters on this device will be removed and replaced with the backup (${data.entries.length} ${data.entries.length == 1 ? 'title' : 'titles'}). Your profile and settings will also be replaced by the backup.',
+            'Your current library, custom lists and saved filters on this device will be removed and replaced with the backup (${data.entries.length} ${data.entries.length == 1 ? 'title' : 'titles'}). Your profile and settings will also be replaced by the backup.',
         confirmLabel: 'Replace library',
         destructive: true,
       );
@@ -231,7 +231,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                           ),
                           const SizedBox(height: AppSpacing.xxs),
                           Text(
-                            'Reelback’s library, profile, settings and saved filters are included in Android’s app backup. Android saves it to the Google account set in Settings → Google → Backup, usually once a day while your phone is idle and on Wi-Fi.',
+                            'Reelback’s library, custom lists, profile, settings and saved filters are included in Android’s app backup. Android saves it to the Google account set in Settings → Google → Backup, usually once a day while your phone is idle and on Wi-Fi.',
                             style: texts.bodySmall?.copyWith(
                               color: tokens.muted,
                             ),
@@ -475,7 +475,8 @@ class _BackupPreview extends StatelessWidget {
         Text(
           'Exported ${dateFormat.format(data.exportedAt.toLocal())} · '
           '${data.entries.length} ${data.entries.length == 1 ? 'title' : 'titles'} · '
-          '${data.presets.length} saved ${data.presets.length == 1 ? 'filter' : 'filters'}',
+          '${data.presets.length} saved ${data.presets.length == 1 ? 'filter' : 'filters'} · '
+          '${data.lists.length} ${data.lists.length == 1 ? 'list' : 'lists'}',
           style: texts.bodySmall?.copyWith(color: tokens.muted),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -503,7 +504,7 @@ class _BackupPreview extends StatelessWidget {
         Text(
           mode == BackupImportMode.merge
               ? 'Keeps what’s on this device. Adds titles from the backup, updates ones that are newer in the backup, and skips duplicates.'
-              : 'Removes your current library and saved filters, then loads the backup exactly as it was. Your profile and settings are restored from the backup too.',
+              : 'Removes your current library, custom lists and saved filters, then loads the backup exactly as it was. Your profile and settings are restored from the backup too.',
           style: texts.bodySmall?.copyWith(color: tokens.muted),
         ),
       ],
@@ -537,9 +538,11 @@ class _BackupResultCard extends StatelessWidget {
           Expanded(
             child: Text(
               replace
-                  ? 'Library replaced with ${result.added} ${result.added == 1 ? 'title' : 'titles'}.'
+                  ? 'Library replaced with ${result.added} ${result.added == 1 ? 'title' : 'titles'}'
+                        '${result.listsReplaced > 0 ? ' and ${result.listsReplaced} custom ${result.listsReplaced == 1 ? 'list' : 'lists'}' : ''}.'
                   : 'Backup merged: ${result.added} added · ${result.updated} updated · ${result.skipped} already up to date'
-                        '${result.presetsAdded > 0 ? ' · ${result.presetsAdded} saved ${result.presetsAdded == 1 ? 'filter' : 'filters'} added' : ''}.',
+                        '${result.presetsAdded > 0 ? ' · ${result.presetsAdded} saved ${result.presetsAdded == 1 ? 'filter' : 'filters'} added' : ''}'
+                        '${result.listsAdded > 0 ? ' · ${result.listsAdded} custom ${result.listsAdded == 1 ? 'list' : 'lists'} added' : ''}.',
               style: texts.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurface,
               ),

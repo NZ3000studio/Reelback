@@ -15,8 +15,9 @@ Reelback is a private, offline-first Android app built with Flutter, Riverpod, `
 - **My Life in Movies** — chronological timeline grouped by year and age.
 - **Taste DNA** — total hours watched, top genres/actors/directors/decades/languages with charts and a shareable image card.
 - **Unfinished Business** — missing collection sequels and unwatched TV seasons.
+- **Custom lists** — make personal lists like “Halloween” or “Top 100”, add titles from any title page or your library, drag to reorder, and see movie/episode-aware progress at a glance.
 - **CSV Import** — import IMDb (`ratings.csv` / `watchlist.csv`), Letterboxd (`watched.csv` / `ratings.csv` / `diary.csv`), and Netflix (`ViewingActivity.csv`) exports with TMDB matching and duplicate protection.
-- **Automatic Google backup & JSON Backup** — Reelback participates in Android Auto Backup, so Android saves your library, profile, settings, and filter presets to the Google account configured for device backup and restores them automatically on reinstall or a new phone (no Google Cloud project or Reelback account needed). You can also export/import a local JSON file with merge or replace. The TMDB token is kept in secure storage and is never included in backups.
+- **Automatic Google backup & JSON Backup** — Reelback participates in Android Auto Backup, so Android saves your library, custom lists, profile, settings, and filter presets to the Google account configured for device backup and restores them automatically on reinstall or a new phone (no Google Cloud project or Reelback account needed). You can also export/import a local JSON file with merge or replace. The TMDB token is kept in secure storage and is never included in backups.
 - **Themes** — Cinema dark (default), True black, and Light, with RTL-safe layouts.
 
 ## First-launch TMDB token
@@ -80,7 +81,7 @@ Release builds read signing credentials from `android/key.properties` (pointing 
 
 **Important:** back up both `android/reelback-release.jks` and `android/key.properties` somewhere safe (e.g. a password manager or encrypted drive). Android only allows updating an installed app without losing data if the new APK is signed with the **same keystore**.
 
-To back up your watch history itself, open **Me → Backup**. Reelback participates in Android Auto Backup: Android saves the SQLite library, profile, settings, and saved filters to the Google account configured for device backup in **Settings → Google → Backup** (usually nightly while the phone is idle and on Wi-Fi). When you reinstall the app or set up a new phone with the same account, Android restores the data automatically before Reelback opens — no Google Cloud project or Reelback account is needed.
+To back up your watch history itself, open **Me → Backup**. Reelback participates in Android Auto Backup: Android saves the SQLite library, custom lists, profile, settings, and saved filters to the Google account configured for device backup in **Settings → Google → Backup** (usually nightly while the phone is idle and on Wi-Fi). When you reinstall the app or set up a new phone with the same account, Android restores the data automatically before Reelback opens — no Google Cloud project or Reelback account is needed.
 
 Auto Backup keeps only the most recent backup per app (up to 25 MB). The TMDB token stays in Android secure storage, is excluded from backups, and must be pasted again on a new phone. Cached TMDB metadata is stored separately in the app cache and isn’t backed up — it is downloaded again when needed. You can still use **Export backup** to save a local JSON file and restore it with **Merge** (keeps newer local changes) or **Replace**. If you uninstall Reelback, keep the same Google backup account enabled so the reinstall can restore it.
 
