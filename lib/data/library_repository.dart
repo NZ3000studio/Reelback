@@ -43,6 +43,25 @@ class LibraryRepository {
               .whereType<int>()
               .toList()
         : null;
+    final episodesRaw = decodeJsonOrNull(row.watchedEpisodes);
+    Map<int, List<int>>? watchedEpisodes;
+    if (episodesRaw is Map) {
+      final parsed = <int, List<int>>{};
+      episodesRaw.forEach((key, value) {
+        final season = int.tryParse('$key');
+        if (season == null || season <= 0 || value is! List) return;
+        final episodes =
+            value
+                .map((e) => e is num ? e.toInt() : int.tryParse('$e'))
+                .whereType<int>()
+                .where((e) => e > 0)
+                .toSet()
+                .toList()
+              ..sort();
+        if (episodes.isNotEmpty) parsed[season] = episodes;
+      });
+      if (parsed.isNotEmpty) watchedEpisodes = parsed;
+    }
     EpisodeInfo? parseEpisode(String? raw) {
       if (raw == null || raw.isEmpty) return null;
       final decoded = decodeJsonOrNull(raw);
@@ -80,6 +99,7 @@ class LibraryRepository {
       watchAge: row.watchAge,
       rewatchCount: row.rewatchCount,
       watchedSeasons: watchedSeasons,
+      watchedEpisodes: watchedEpisodes,
       releaseDate: row.releaseDate,
       nextEpisode: parseEpisode(row.nextEpisode),
       lastEpisode: parseEpisode(row.lastEpisode),
@@ -134,6 +154,11 @@ class LibraryRepository {
       watchedSeasons: e.watchedSeasons == null
           ? null
           : jsonEncode(e.watchedSeasons),
+      watchedEpisodes: e.watchedEpisodes == null
+          ? null
+          : jsonEncode(
+              e.watchedEpisodes!.map((k, v) => MapEntry(k.toString(), v)),
+            ),
       releaseDate: e.releaseDate,
       nextEpisode: e.nextEpisode == null ? null : jsonEncode(e.nextEpisode),
       lastEpisode: e.lastEpisode == null ? null : jsonEncode(e.lastEpisode),
@@ -181,6 +206,13 @@ class LibraryRepository {
       rewatchCount: Value(e.rewatchCount),
       watchedSeasons: Value(
         e.watchedSeasons == null ? null : jsonEncode(e.watchedSeasons),
+      ),
+      watchedEpisodes: Value(
+        e.watchedEpisodes == null
+            ? null
+            : jsonEncode(
+                e.watchedEpisodes!.map((k, v) => MapEntry(k.toString(), v)),
+              ),
       ),
       releaseDate: Value(e.releaseDate),
       nextEpisode: Value(

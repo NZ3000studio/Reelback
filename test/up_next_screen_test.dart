@@ -79,6 +79,7 @@ LibraryEntry _entry({
   int? releaseYear,
   List<SeasonInfo> seasons = const <SeasonInfo>[],
   List<int>? watchedSeasons,
+  Map<int, List<int>>? watchedEpisodes,
   int? progressSeason,
   int? progressEpisode,
 }) {
@@ -92,6 +93,7 @@ LibraryEntry _entry({
     releaseDate: releaseDate,
     seasons: seasons,
     watchedSeasons: watchedSeasons,
+    watchedEpisodes: watchedEpisodes,
     progressSeason: progressSeason,
     progressEpisode: progressEpisode,
     watchSoonRank: watchSoonRank,
@@ -223,6 +225,68 @@ void main() {
     expect(stopped.progressEpisode, isNull);
     expect(stopped.watchedSeasons, <int>[1]);
     expect(find.byKey(const Key('continue-item-tv:101')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('Continue watching advances the exact next missing episode', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final library = LibraryRepository(db: db);
+    await library.save(
+      _entry(
+        id: 102,
+        title: 'Gap Show',
+        mediaType: MediaType.tv,
+        status: EntryStatus.watched,
+        seasons: const <SeasonInfo>[
+          SeasonInfo(number: 1, episodeCount: 2, airDate: '2024-01-01'),
+          SeasonInfo(number: 2, episodeCount: 4, airDate: '2024-06-01'),
+        ],
+        watchedSeasons: const <int>[1],
+        watchedEpisodes: const <int, List<int>>{
+          2: <int>[1, 3],
+        },
+        progressSeason: 2,
+        progressEpisode: 2,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          tmdbRepositoryProvider.overrideWithValue(_OfflineTmdb()),
+        ],
+        child: MaterialApp(theme: AppTheme.dark(), home: const UpNextScreen()),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+
+    expect(find.text('S2 E2 · 2 of 4 watched'), findsOneWidget);
+    expect(find.text('Watched S2 E2'), findsOneWidget);
+
+    final advance = find.byKey(const Key('continue-advance-tv:102'));
+    await tester.ensureVisible(advance);
+    await tester.tap(advance);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final advanced = await library.byKey(102, MediaType.tv);
+    expect(advanced!.watchedEpisodes, const <int, List<int>>{
+      2: <int>[1, 2, 3],
+    });
+    expect(advanced.watchedSeasons, const <int>[1]);
+    expect(find.text('Marked S2 E2 watched'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));

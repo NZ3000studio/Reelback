@@ -16,6 +16,7 @@ LibraryEntry _entry(
   DateTime? updatedAt,
   double? rating,
   List<int>? watchedSeasons,
+  Map<int, List<int>>? watchedEpisodes,
   int? collectionId,
   String? notes,
   String? director,
@@ -41,6 +42,7 @@ LibraryEntry _entry(
     runtime: runtime,
     watchYear: watchYear,
     watchedSeasons: watchedSeasons,
+    watchedEpisodes: watchedEpisodes,
     collectionId: collectionId,
     enriched: true,
     addedAt: at,
@@ -204,6 +206,9 @@ void main() {
         genres: const <String>['Action'],
         watchYear: 2001,
         watchedSeasons: const <int>[2],
+        watchedEpisodes: const <int, List<int>>{
+          3: <int>[1, 4],
+        },
         type: MediaType.tv,
         status: EntryStatus.watched,
       ),
@@ -241,6 +246,9 @@ void main() {
     expect(matrix.loved, isTrue);
     expect(matrix.notes, 'Great');
     expect(matrix.watchedSeasons, <int>[2]);
+    expect(matrix.watchedEpisodes, const <int, List<int>>{
+      3: <int>[1, 4],
+    });
     expect(matrix.watchYear, 2001);
     expect(matrix.cast, <String>['Keanu Reeves']);
 
@@ -254,6 +262,49 @@ void main() {
     expect(presets.single.name, 'Favourites');
     expect(presets.single.filter.minRating, 4);
   });
+
+  test(
+    'backups without watchedEpisodes still import legacy TV progress',
+    () async {
+      final raw = jsonEncode(<String, dynamic>{
+        'app': 'reelback',
+        'schema': 1,
+        'exportedAt': '2026-01-01T00:00:00.000Z',
+        'entries': <dynamic>[
+          <String, dynamic>{
+            'tmdbId': 5,
+            'mediaType': 'tv',
+            'status': 'watched',
+            'title': 'Legacy Show',
+            'seasons': <dynamic>[
+              <String, dynamic>{'number': 1, 'episodeCount': 2},
+              <String, dynamic>{'number': 2, 'episodeCount': 4},
+            ],
+            'watchedSeasons': <int>[1],
+            'progressSeason': 2,
+            'progressEpisode': 1,
+            'addedAt': '2026-01-01T00:00:00.000Z',
+            'updatedAt': '2026-01-01T00:00:00.000Z',
+          },
+        ],
+        'settings': <String, dynamic>{},
+        'presets': <dynamic>[],
+      });
+
+      final result = await service.importJson(
+        raw,
+        mode: BackupImportMode.replace,
+      );
+      expect(result.added, 1);
+      final legacy = await library.byKey(5, MediaType.tv);
+      expect(legacy, isNotNull);
+      expect(legacy!.watchedEpisodes, isNull);
+      expect(legacy.watchedSeasons, <int>[1]);
+      expect(legacy.progressSeason, 2);
+      expect(legacy.progressEpisode, 1);
+      expect(legacy.watchedEpisodeCount, 3);
+    },
+  );
 
   test(
     'merge adds new titles, updates newer ones and keeps local changes',

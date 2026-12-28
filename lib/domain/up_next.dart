@@ -1,3 +1,4 @@
+import 'episode_tracking.dart';
 import 'models.dart';
 
 /// The "Watch soon" queue is intentionally tiny: at most three titles.
@@ -138,9 +139,8 @@ ContinueWatchingItem? continueWatchingFor(LibraryEntry entry, {DateTime? now}) {
   if (!entry.hasExplicitSeasons) return null;
 
   final today = upNextDay(now ?? DateTime.now());
-  final watched = (entry.watchedSeasons ?? const <int>[]).toSet();
   final missing =
-      seasons.where((season) => !watched.contains(season.number)).toList()
+      seasons.where((season) => !entry.hasWatchedSeason(season.number)).toList()
         ..sort((a, b) => a.number.compareTo(b.number));
 
   if (missing.isEmpty) {
@@ -168,12 +168,16 @@ ContinueWatchingItem? continueWatchingFor(LibraryEntry entry, {DateTime? now}) {
 
   final season = missing.first;
   final count = season.episodeCount;
-  final rawProgress = entry.progressSeason == season.number
-      ? entry.progressEpisode ?? 0
-      : 0;
-  final progress = count > 0 ? rawProgress.clamp(0, count) : rawProgress;
+  final watchedSet = watchedEpisodesInSeason(
+    entry,
+    season.number,
+    episodeCount: count,
+  );
+  final progress = watchedSet.length;
   final available = _airedEpisodes(entry, season, today);
-  final nextNumber = progress + 1;
+  final nextNumber =
+      firstUnwatchedEpisode(watchedSet, count) ??
+      (count > 0 ? count + 1 : progress + 1);
 
   EpisodeInfo? nextEpisode;
   final tmdbNext = entry.nextEpisode;
@@ -242,50 +246,32 @@ int _airedEpisodes(LibraryEntry entry, SeasonInfo season, DateTime today) {
   return available;
 }
 
-/// Advances a show to its next episode (or marks the season complete).
-/// Returns null when there is nothing available to mark watched yet.
+/// Advances a show to its exact next unwatched episode (or completes the
+/// season/show). Returns null when there is nothing available to mark yet.
 LibraryEntry? advanceContinueWatching(LibraryEntry entry, {DateTime? now}) {
   final timestamp = now ?? DateTime.now();
   final item = continueWatchingFor(entry, now: timestamp);
   if (item == null || item.season == null || !item.canAdvance) return null;
-
   final season = item.season!;
-  final next = item.watchedInSeason + 1;
-  if (next < season.episodeCount) {
-    return entry.copyWith(
-      progressSeason: season.number,
-      progressEpisode: next,
-      updatedAt: timestamp,
-    );
-  }
+  final nextEpisode = item.nextEpisodeNumber;
+  if (nextEpisode == null || nextEpisode <= 0) return null;
 
-  final watched = <int>{
-    ...(entry.watchedSeasons ?? const <int>[]),
-    season.number,
-  }.toList()..sort();
-  final allRegular = entry.regularSeasons.every(
-    (item) => watched.contains(item.number),
+  final updated = toggleEpisodeWatched(
+    entry,
+    seasons: entry.regularSeasons.isEmpty
+        ? entry.seasons
+        : entry.regularSeasons,
+    seasonNumber: season.number,
+    episodeNumber: nextEpisode,
+    watched: true,
+    now: timestamp,
   );
-  final List<int>? nextWatched;
-  if (allRegular) {
-    // If another episode/season is already announced, stay explicit so the
-    // new season is not swallowed by the "whole show watched" shortcut.
-    nextWatched = entry.nextEpisode != null ? watched : null;
-  } else {
-    nextWatched = watched;
-  }
-
-  return entry.copyWith(
-    watchedSeasons: nextWatched,
-    clearWatchedSeasons: nextWatched == null,
-    clearProgress: true,
-    updatedAt: timestamp,
-  );
+  return updated.copyWith(updatedAt: timestamp);
 }
 
 /// Begins tracking a watched TV show in Continue watching at its next unticked
-/// season (episode 0). Returns null when there is no next season/episode or
-/// the show is whole-show watched.
+/// season/episode. Returns null when there is no next season/episode or the
+/// show is whole-show watched.
 LibraryEntry? startContinueWatching(LibraryEntry entry, {DateTime? now}) {
   if (entry.status != EntryStatus.watched ||
       entry.mediaType != MediaType.tv ||
@@ -294,14 +280,20 @@ LibraryEntry? startContinueWatching(LibraryEntry entry, {DateTime? now}) {
   }
   final seasons = entry.regularSeasons;
   if (seasons.isEmpty) return null;
-  final watched = (entry.watchedSeasons ?? const <int>[]).toSet();
   final missing =
-      seasons.where((season) => !watched.contains(season.number)).toList()
+      seasons.where((season) => !entry.hasWatchedSeason(season.number)).toList()
         ..sort((a, b) => a.number.compareTo(b.number));
   final next = entry.nextEpisode;
   final int seasonNumber;
+  int progress = 0;
   if (missing.isNotEmpty) {
-    seasonNumber = missing.first.number;
+    final season = missing.first;
+    seasonNumber = season.number;
+    progress = watchedEpisodesInSeason(
+      entry,
+      season.number,
+      episodeCount: season.episodeCount,
+    ).length;
   } else if (next != null) {
     seasonNumber = next.seasonNumber;
   } else {
@@ -309,7 +301,7 @@ LibraryEntry? startContinueWatching(LibraryEntry entry, {DateTime? now}) {
   }
   return entry.copyWith(
     progressSeason: seasonNumber,
-    progressEpisode: 0,
+    progressEpisode: progress,
     updatedAt: now ?? DateTime.now(),
   );
 }
@@ -464,11 +456,10 @@ List<ComingSoonItem> buildComingSoon(
       }
 
       if (item == null && entry.status == EntryStatus.watched) {
-        final watched = entry.watchedSeasons;
-        if (watched != null) {
+        if (entry.hasExplicitSeasons) {
           final missing =
               entry.regularSeasons
-                  .where((season) => !watched.contains(season.number))
+                  .where((season) => !entry.hasWatchedSeason(season.number))
                   .toList()
                 ..sort((a, b) => a.number.compareTo(b.number));
           if (missing.isNotEmpty) {

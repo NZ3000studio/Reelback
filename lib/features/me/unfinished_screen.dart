@@ -179,7 +179,11 @@ class _ShowCard extends ConsumerWidget {
       confirmLabel: 'Mark watched',
     );
     if (!confirmed) return;
-    final updated = show.entry.copyWith(watchedSeasons: null);
+    final updated = show.entry.copyWith(
+      clearWatchedSeasons: true,
+      clearWatchedEpisodes: true,
+      clearProgress: true,
+    );
     await ref.read(libraryActionsProvider).updateEntry(updated);
     if (!context.mounted) return;
     showAppSnackBar(context, '${show.entry.title} is now caught up.');

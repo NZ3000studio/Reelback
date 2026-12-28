@@ -14,6 +14,7 @@ LibraryEntry buildEntryFromDetails(
   int? watchAge,
   int rewatchCount = 0,
   List<int>? watchedSeasons,
+  Map<int, List<int>>? watchedEpisodes,
   DateTime? now,
   DateTime? metadataRefreshedAt,
 }) {
@@ -61,6 +62,10 @@ LibraryEntry buildEntryFromDetails(
         summary.mediaType == MediaType.tv && status == EntryStatus.watched
         ? watchedSeasons
         : null,
+    watchedEpisodes:
+        summary.mediaType == MediaType.tv && status == EntryStatus.watched
+        ? watchedEpisodes
+        : null,
     releaseDate: details.releaseDateFor(region),
     nextEpisode: details.nextEpisodeToAir?.toDomain(),
     lastEpisode: details.lastEpisodeToAir?.toDomain(),
@@ -94,6 +99,7 @@ LibraryEntry buildEntryFromCandidate(
   double? rating,
   bool loved = false,
   List<int>? watchedSeasons,
+  Map<int, List<int>>? watchedEpisodes,
   DateTime? now,
 }) {
   final timestamp = now ?? DateTime.now();
@@ -126,6 +132,10 @@ LibraryEntry buildEntryFromCandidate(
         status == EntryStatus.watched && candidate.mediaType == MediaType.tv
         ? watchedSeasons
         : null,
+    watchedEpisodes:
+        status == EntryStatus.watched && candidate.mediaType == MediaType.tv
+        ? watchedEpisodes
+        : null,
     source: source,
     addedAt: timestamp,
     updatedAt: timestamp,
@@ -153,6 +163,7 @@ LibraryEntry enrichEntryWithDetails(
     watchAge: entry.watchAge,
     rewatchCount: entry.rewatchCount,
     watchedSeasons: entry.watchedSeasons,
+    watchedEpisodes: entry.watchedEpisodes,
     now: entry.addedAt,
     metadataRefreshedAt: refreshed,
   );
@@ -167,6 +178,8 @@ LibraryEntry enrichEntryWithDetails(
     clearWatchDate: entry.watchYear == null && entry.watchAge == null,
     watchedSeasons: entry.watchedSeasons,
     clearWatchedSeasons: entry.watchedSeasons == null,
+    watchedEpisodes: entry.watchedEpisodes,
+    clearWatchedEpisodes: entry.watchedEpisodes == null,
     watchSoonRank: entry.watchSoonRank,
     clearWatchSoonRank: entry.watchSoonRank == null,
     progressSeason: entry.progressSeason,

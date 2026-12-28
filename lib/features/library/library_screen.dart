@@ -965,6 +965,8 @@ class _ListEntryRow extends StatelessWidget {
       else if (entry.mediaType == MediaType.tv)
         entry.isWholeShowWatched
             ? 'Whole show'
+            : entry.watchedEpisodes != null || entry.progressSeason != null
+            ? '${entry.watchedEpisodeCount}/${entry.totalEpisodeCount} episodes'
             : '${entry.watchedSeasons?.length ?? 0} seasons',
       if (entry.watchYear != null) 'Watched ${entry.watchYear}',
     ];

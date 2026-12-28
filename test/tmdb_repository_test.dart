@@ -247,6 +247,61 @@ void main() {
     expect(await db.select(db.metadataCache).get(), isEmpty);
   });
 
+  test('season episodes are parsed, sorted, deduped and cached', () async {
+    client.respond('/tv/1396/season/2', <String, dynamic>{
+      'season_number': 2,
+      'episodes': <dynamic>[
+        <String, dynamic>{
+          'season_number': 2,
+          'episode_number': 3,
+          'name': 'Bit by a Dead Bee',
+          'air_date': '2009-03-15',
+          'overview': 'Walt and Jesse clean up.',
+          'runtime': 47,
+          'still_path': '/ep3.jpg',
+        },
+        <String, dynamic>{
+          'season_number': 2,
+          'episode_number': 1,
+          'name': 'Seven Thirty-Seven',
+          'air_date': '2009-03-08',
+        },
+        <String, dynamic>{'episode_number': 1, 'name': 'Duplicate'},
+        <String, dynamic>{'episode_number': 0, 'name': 'Invalid'},
+      ],
+    });
+
+    final episodes = await repo.seasonEpisodes(1396, 2);
+    expect(episodes.map((e) => e.episodeNumber), <int>[1, 3]);
+    expect(episodes.last.name, 'Bit by a Dead Bee');
+    expect(episodes.last.airDate, '2009-03-15');
+    expect(episodes.last.runtime, 47);
+    expect(episodes.last.stillPath, '/ep3.jpg');
+    expect(client.calls, ['/tv/1396/season/2']);
+
+    // Cached for up to 180 days.
+    now = now.add(const Duration(days: 179));
+    await repo.seasonEpisodes(1396, 2);
+    expect(client.calls, hasLength(1));
+
+    now = now.add(const Duration(days: 2));
+    client.respond('/tv/1396/season/2', <String, dynamic>{
+      'episodes': <dynamic>[
+        <String, dynamic>{'season_number': 2, 'episode_number': 2},
+      ],
+    });
+    final refreshed = await repo.seasonEpisodes(1396, 2);
+    expect(client.calls, hasLength(2));
+    expect(refreshed.single.episodeNumber, 2);
+
+    // forceRefresh bypasses the cache and invalid parameters skip the network.
+    await repo.seasonEpisodes(1396, 2, forceRefresh: true);
+    expect(client.calls, hasLength(3));
+    expect(await repo.seasonEpisodes(0, 1), isEmpty);
+    expect(await repo.seasonEpisodes(1396, -1), isEmpty);
+    expect(client.calls, hasLength(3));
+  });
+
   test('collection details are parsed', () async {
     client.respond('/collection/10', <String, dynamic>{
       'id': 10,

@@ -97,10 +97,10 @@ class _UpNextScreenState extends ConsumerState<UpNextScreen> {
     await ref.read(libraryActionsProvider).updateEntry(updated);
     if (!mounted) return;
     final season = item.season?.number;
-    final next = item.watchedInSeason + 1;
+    final next = item.nextEpisodeNumber ?? item.watchedInSeason + 1;
     final message = season == null
         ? 'Marked watched'
-        : next >= item.seasonEpisodeCount
+        : item.watchedInSeason + 1 >= item.seasonEpisodeCount
         ? 'Season $season complete'
         : 'Marked S$season E$next watched';
     showAppSnackBar(context, message);

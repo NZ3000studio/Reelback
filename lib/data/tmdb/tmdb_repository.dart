@@ -248,6 +248,45 @@ class TmdbRepository {
     return TmdbDetails.fromJson(raw, type);
   }
 
+  /// Episode list for one season of a TV show (cached up to 180 days).
+  Future<List<TmdbEpisode>> seasonEpisodes(
+    int tvId,
+    int seasonNumber, {
+    bool forceRefresh = false,
+  }) async {
+    if (tvId <= 0 || seasonNumber < 0) return const <TmdbEpisode>[];
+    final raw = await _cachedJson(
+      'season:$tvId:$seasonNumber',
+      ttl: detailsTtl,
+      forceRefresh: forceRefresh,
+      fetch: () => client.getJson(
+        '/tv/$tvId/season/$seasonNumber',
+        query: <String, dynamic>{'language': 'en-US'},
+      ),
+    );
+    final list = raw['episodes'];
+    if (list is! List) return const <TmdbEpisode>[];
+    final byNumber = <int, TmdbEpisode>{};
+    for (final item in list.whereType<Map>()) {
+      final episode = TmdbEpisode.fromJson(Map<String, dynamic>.from(item));
+      if (episode.episodeNumber <= 0) continue;
+      byNumber[episode.episodeNumber] = episode.seasonNumber > 0
+          ? episode
+          : TmdbEpisode(
+              seasonNumber: seasonNumber,
+              episodeNumber: episode.episodeNumber,
+              name: episode.name,
+              airDate: episode.airDate,
+              overview: episode.overview,
+              runtime: episode.runtime,
+              stillPath: episode.stillPath,
+            );
+    }
+    final episodes = byNumber.values.toList()
+      ..sort((a, b) => a.episodeNumber.compareTo(b.episodeNumber));
+    return episodes;
+  }
+
   Future<TmdbCollection> collection(int id, {bool forceRefresh = false}) async {
     final raw = await _cachedJson(
       'collection:$id',

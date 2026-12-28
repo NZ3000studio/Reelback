@@ -339,6 +339,17 @@ class $EntriesTable extends Entries with TableInfo<$EntriesTable, EntryRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _watchedEpisodesMeta = const VerificationMeta(
+    'watchedEpisodes',
+  );
+  @override
+  late final GeneratedColumn<String> watchedEpisodes = GeneratedColumn<String>(
+    'watched_episodes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _releaseDateMeta = const VerificationMeta(
     'releaseDate',
   );
@@ -491,6 +502,7 @@ class $EntriesTable extends Entries with TableInfo<$EntriesTable, EntryRow> {
     watchAge,
     rewatchCount,
     watchedSeasons,
+    watchedEpisodes,
     releaseDate,
     nextEpisode,
     lastEpisode,
@@ -730,6 +742,15 @@ class $EntriesTable extends Entries with TableInfo<$EntriesTable, EntryRow> {
         ),
       );
     }
+    if (data.containsKey('watched_episodes')) {
+      context.handle(
+        _watchedEpisodesMeta,
+        watchedEpisodes.isAcceptableOrUnknown(
+          data['watched_episodes']!,
+          _watchedEpisodesMeta,
+        ),
+      );
+    }
     if (data.containsKey('release_date')) {
       context.handle(
         _releaseDateMeta,
@@ -954,6 +975,10 @@ class $EntriesTable extends Entries with TableInfo<$EntriesTable, EntryRow> {
         DriftSqlType.string,
         data['${effectivePrefix}watched_seasons'],
       ),
+      watchedEpisodes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}watched_episodes'],
+      ),
       releaseDate: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}release_date'],
@@ -1041,6 +1066,9 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
   final int rewatchCount;
   final String? watchedSeasons;
 
+  /// Partial-season episode map json: season number -> watched episodes.
+  final String? watchedEpisodes;
+
   /// Exact release/first-air date (`YYYY-MM-DD`) for release radar and dates.
   final String? releaseDate;
 
@@ -1092,6 +1120,7 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
     this.watchAge,
     required this.rewatchCount,
     this.watchedSeasons,
+    this.watchedEpisodes,
     this.releaseDate,
     this.nextEpisode,
     this.lastEpisode,
@@ -1168,6 +1197,9 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
     map['rewatch_count'] = Variable<int>(rewatchCount);
     if (!nullToAbsent || watchedSeasons != null) {
       map['watched_seasons'] = Variable<String>(watchedSeasons);
+    }
+    if (!nullToAbsent || watchedEpisodes != null) {
+      map['watched_episodes'] = Variable<String>(watchedEpisodes);
     }
     if (!nullToAbsent || releaseDate != null) {
       map['release_date'] = Variable<String>(releaseDate);
@@ -1263,6 +1295,9 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
       watchedSeasons: watchedSeasons == null && nullToAbsent
           ? const Value.absent()
           : Value(watchedSeasons),
+      watchedEpisodes: watchedEpisodes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(watchedEpisodes),
       releaseDate: releaseDate == null && nullToAbsent
           ? const Value.absent()
           : Value(releaseDate),
@@ -1331,6 +1366,7 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
       watchAge: serializer.fromJson<int?>(json['watchAge']),
       rewatchCount: serializer.fromJson<int>(json['rewatchCount']),
       watchedSeasons: serializer.fromJson<String?>(json['watchedSeasons']),
+      watchedEpisodes: serializer.fromJson<String?>(json['watchedEpisodes']),
       releaseDate: serializer.fromJson<String?>(json['releaseDate']),
       nextEpisode: serializer.fromJson<String?>(json['nextEpisode']),
       lastEpisode: serializer.fromJson<String?>(json['lastEpisode']),
@@ -1380,6 +1416,7 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
       'watchAge': serializer.toJson<int?>(watchAge),
       'rewatchCount': serializer.toJson<int>(rewatchCount),
       'watchedSeasons': serializer.toJson<String?>(watchedSeasons),
+      'watchedEpisodes': serializer.toJson<String?>(watchedEpisodes),
       'releaseDate': serializer.toJson<String?>(releaseDate),
       'nextEpisode': serializer.toJson<String?>(nextEpisode),
       'lastEpisode': serializer.toJson<String?>(lastEpisode),
@@ -1425,6 +1462,7 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
     Value<int?> watchAge = const Value.absent(),
     int? rewatchCount,
     Value<String?> watchedSeasons = const Value.absent(),
+    Value<String?> watchedEpisodes = const Value.absent(),
     Value<String?> releaseDate = const Value.absent(),
     Value<String?> nextEpisode = const Value.absent(),
     Value<String?> lastEpisode = const Value.absent(),
@@ -1477,6 +1515,9 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
     watchedSeasons: watchedSeasons.present
         ? watchedSeasons.value
         : this.watchedSeasons,
+    watchedEpisodes: watchedEpisodes.present
+        ? watchedEpisodes.value
+        : this.watchedEpisodes,
     releaseDate: releaseDate.present ? releaseDate.value : this.releaseDate,
     nextEpisode: nextEpisode.present ? nextEpisode.value : this.nextEpisode,
     lastEpisode: lastEpisode.present ? lastEpisode.value : this.lastEpisode,
@@ -1551,6 +1592,9 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
       watchedSeasons: data.watchedSeasons.present
           ? data.watchedSeasons.value
           : this.watchedSeasons,
+      watchedEpisodes: data.watchedEpisodes.present
+          ? data.watchedEpisodes.value
+          : this.watchedEpisodes,
       releaseDate: data.releaseDate.present
           ? data.releaseDate.value
           : this.releaseDate,
@@ -1614,6 +1658,7 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
           ..write('watchAge: $watchAge, ')
           ..write('rewatchCount: $rewatchCount, ')
           ..write('watchedSeasons: $watchedSeasons, ')
+          ..write('watchedEpisodes: $watchedEpisodes, ')
           ..write('releaseDate: $releaseDate, ')
           ..write('nextEpisode: $nextEpisode, ')
           ..write('lastEpisode: $lastEpisode, ')
@@ -1661,6 +1706,7 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
     watchAge,
     rewatchCount,
     watchedSeasons,
+    watchedEpisodes,
     releaseDate,
     nextEpisode,
     lastEpisode,
@@ -1707,6 +1753,7 @@ class EntryRow extends DataClass implements Insertable<EntryRow> {
           other.watchAge == this.watchAge &&
           other.rewatchCount == this.rewatchCount &&
           other.watchedSeasons == this.watchedSeasons &&
+          other.watchedEpisodes == this.watchedEpisodes &&
           other.releaseDate == this.releaseDate &&
           other.nextEpisode == this.nextEpisode &&
           other.lastEpisode == this.lastEpisode &&
@@ -1751,6 +1798,7 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
   final Value<int?> watchAge;
   final Value<int> rewatchCount;
   final Value<String?> watchedSeasons;
+  final Value<String?> watchedEpisodes;
   final Value<String?> releaseDate;
   final Value<String?> nextEpisode;
   final Value<String?> lastEpisode;
@@ -1793,6 +1841,7 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
     this.watchAge = const Value.absent(),
     this.rewatchCount = const Value.absent(),
     this.watchedSeasons = const Value.absent(),
+    this.watchedEpisodes = const Value.absent(),
     this.releaseDate = const Value.absent(),
     this.nextEpisode = const Value.absent(),
     this.lastEpisode = const Value.absent(),
@@ -1836,6 +1885,7 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
     this.watchAge = const Value.absent(),
     this.rewatchCount = const Value.absent(),
     this.watchedSeasons = const Value.absent(),
+    this.watchedEpisodes = const Value.absent(),
     this.releaseDate = const Value.absent(),
     this.nextEpisode = const Value.absent(),
     this.lastEpisode = const Value.absent(),
@@ -1884,6 +1934,7 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
     Expression<int>? watchAge,
     Expression<int>? rewatchCount,
     Expression<String>? watchedSeasons,
+    Expression<String>? watchedEpisodes,
     Expression<String>? releaseDate,
     Expression<String>? nextEpisode,
     Expression<String>? lastEpisode,
@@ -1928,6 +1979,7 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
       if (watchAge != null) 'watch_age': watchAge,
       if (rewatchCount != null) 'rewatch_count': rewatchCount,
       if (watchedSeasons != null) 'watched_seasons': watchedSeasons,
+      if (watchedEpisodes != null) 'watched_episodes': watchedEpisodes,
       if (releaseDate != null) 'release_date': releaseDate,
       if (nextEpisode != null) 'next_episode': nextEpisode,
       if (lastEpisode != null) 'last_episode': lastEpisode,
@@ -1974,6 +2026,7 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
     Value<int?>? watchAge,
     Value<int>? rewatchCount,
     Value<String?>? watchedSeasons,
+    Value<String?>? watchedEpisodes,
     Value<String?>? releaseDate,
     Value<String?>? nextEpisode,
     Value<String?>? lastEpisode,
@@ -2017,6 +2070,7 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
       watchAge: watchAge ?? this.watchAge,
       rewatchCount: rewatchCount ?? this.rewatchCount,
       watchedSeasons: watchedSeasons ?? this.watchedSeasons,
+      watchedEpisodes: watchedEpisodes ?? this.watchedEpisodes,
       releaseDate: releaseDate ?? this.releaseDate,
       nextEpisode: nextEpisode ?? this.nextEpisode,
       lastEpisode: lastEpisode ?? this.lastEpisode,
@@ -2126,6 +2180,9 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
     if (watchedSeasons.present) {
       map['watched_seasons'] = Variable<String>(watchedSeasons.value);
     }
+    if (watchedEpisodes.present) {
+      map['watched_episodes'] = Variable<String>(watchedEpisodes.value);
+    }
     if (releaseDate.present) {
       map['release_date'] = Variable<String>(releaseDate.value);
     }
@@ -2197,6 +2254,7 @@ class EntriesCompanion extends UpdateCompanion<EntryRow> {
           ..write('watchAge: $watchAge, ')
           ..write('rewatchCount: $rewatchCount, ')
           ..write('watchedSeasons: $watchedSeasons, ')
+          ..write('watchedEpisodes: $watchedEpisodes, ')
           ..write('releaseDate: $releaseDate, ')
           ..write('nextEpisode: $nextEpisode, ')
           ..write('lastEpisode: $lastEpisode, ')
@@ -2773,6 +2831,7 @@ typedef $$EntriesTableCreateCompanionBuilder =
       Value<int?> watchAge,
       Value<int> rewatchCount,
       Value<String?> watchedSeasons,
+      Value<String?> watchedEpisodes,
       Value<String?> releaseDate,
       Value<String?> nextEpisode,
       Value<String?> lastEpisode,
@@ -2817,6 +2876,7 @@ typedef $$EntriesTableUpdateCompanionBuilder =
       Value<int?> watchAge,
       Value<int> rewatchCount,
       Value<String?> watchedSeasons,
+      Value<String?> watchedEpisodes,
       Value<String?> releaseDate,
       Value<String?> nextEpisode,
       Value<String?> lastEpisode,
@@ -2986,6 +3046,11 @@ class $$EntriesTableFilterComposer
 
   ColumnFilters<String> get watchedSeasons => $composableBuilder(
     column: $table.watchedSeasons,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get watchedEpisodes => $composableBuilder(
+    column: $table.watchedEpisodes,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3204,6 +3269,11 @@ class $$EntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get watchedEpisodes => $composableBuilder(
+    column: $table.watchedEpisodes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get releaseDate => $composableBuilder(
     column: $table.releaseDate,
     builder: (column) => ColumnOrderings(column),
@@ -3381,6 +3451,11 @@ class $$EntriesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get watchedEpisodes => $composableBuilder(
+    column: $table.watchedEpisodes,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get releaseDate => $composableBuilder(
     column: $table.releaseDate,
     builder: (column) => column,
@@ -3489,6 +3564,7 @@ class $$EntriesTableTableManager
                 Value<int?> watchAge = const Value.absent(),
                 Value<int> rewatchCount = const Value.absent(),
                 Value<String?> watchedSeasons = const Value.absent(),
+                Value<String?> watchedEpisodes = const Value.absent(),
                 Value<String?> releaseDate = const Value.absent(),
                 Value<String?> nextEpisode = const Value.absent(),
                 Value<String?> lastEpisode = const Value.absent(),
@@ -3531,6 +3607,7 @@ class $$EntriesTableTableManager
                 watchAge: watchAge,
                 rewatchCount: rewatchCount,
                 watchedSeasons: watchedSeasons,
+                watchedEpisodes: watchedEpisodes,
                 releaseDate: releaseDate,
                 nextEpisode: nextEpisode,
                 lastEpisode: lastEpisode,
@@ -3575,6 +3652,7 @@ class $$EntriesTableTableManager
                 Value<int?> watchAge = const Value.absent(),
                 Value<int> rewatchCount = const Value.absent(),
                 Value<String?> watchedSeasons = const Value.absent(),
+                Value<String?> watchedEpisodes = const Value.absent(),
                 Value<String?> releaseDate = const Value.absent(),
                 Value<String?> nextEpisode = const Value.absent(),
                 Value<String?> lastEpisode = const Value.absent(),
@@ -3617,6 +3695,7 @@ class $$EntriesTableTableManager
                 watchAge: watchAge,
                 rewatchCount: rewatchCount,
                 watchedSeasons: watchedSeasons,
+                watchedEpisodes: watchedEpisodes,
                 releaseDate: releaseDate,
                 nextEpisode: nextEpisode,
                 lastEpisode: lastEpisode,

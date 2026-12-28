@@ -189,6 +189,7 @@ class LibraryEntry {
     this.watchAge,
     this.rewatchCount = 0,
     this.watchedSeasons,
+    this.watchedEpisodes,
     this.releaseDate,
     this.nextEpisode,
     this.lastEpisode,
@@ -236,6 +237,13 @@ class LibraryEntry {
   /// Null or empty on a watched TV show means "the whole show".
   final List<int>? watchedSeasons;
 
+  /// Episode-level progress for partially watched seasons: season number ->
+  /// watched episode numbers. Fully watched seasons live in [watchedSeasons],
+  /// and a whole-show watch ignores this map. Null means no partial season is
+  /// stored (entries created before M14 rely on [progressSeason] /
+  /// [progressEpisode] as a linear cursor).
+  final Map<int, List<int>>? watchedEpisodes;
+
   /// Exact release / first-air date (`YYYY-MM-DD`) when TMDB knows it.
   final String? releaseDate;
 
@@ -275,7 +283,22 @@ class LibraryEntry {
   bool hasWatchedSeason(int seasonNumber) {
     if (status != EntryStatus.watched) return false;
     if (!hasExplicitSeasons) return true;
-    return watchedSeasons!.contains(seasonNumber);
+    if (watchedSeasons!.contains(seasonNumber)) return true;
+    final count = regularSeasons
+        .where((s) => s.number == seasonNumber)
+        .fold<int>(0, (sum, s) => sum + s.episodeCount);
+    if (count <= 0) return false;
+    final map = watchedEpisodes;
+    if (map != null && map.containsKey(seasonNumber)) {
+      final watched = map[seasonNumber]!.where((e) => e >= 1 && e <= count);
+      return watched.toSet().length >= count;
+    }
+    if (map == null || !map.containsKey(seasonNumber)) {
+      if (progressSeason == seasonNumber) {
+        return (progressEpisode ?? 0) >= count;
+      }
+    }
+    return false;
   }
 
   /// Seasons that matter for a TV show (Specials excluded unless the show has
@@ -291,9 +314,26 @@ class LibraryEntry {
     if (!hasExplicitSeasons) {
       return regularSeasons.fold<int>(0, (sum, s) => sum + s.episodeCount);
     }
-    return regularSeasons
-        .where((s) => watchedSeasons!.contains(s.number))
-        .fold<int>(0, (sum, s) => sum + s.episodeCount);
+    final full = watchedSeasons!.toSet();
+    final map = watchedEpisodes;
+    var total = 0;
+    for (final season in regularSeasons) {
+      final count = season.episodeCount;
+      if (full.contains(season.number)) {
+        total += count;
+        continue;
+      }
+      if (count <= 0) continue;
+      if (map != null && map.containsKey(season.number)) {
+        total += map[season.number]!
+            .where((episode) => episode >= 1 && episode <= count)
+            .toSet()
+            .length;
+      } else if (progressSeason == season.number) {
+        total += (progressEpisode ?? 0).clamp(0, count);
+      }
+    }
+    return total;
   }
 
   int get totalEpisodeCount =>
@@ -357,6 +397,8 @@ class LibraryEntry {
     int? rewatchCount,
     List<int>? watchedSeasons,
     bool clearWatchedSeasons = false,
+    Map<int, List<int>>? watchedEpisodes,
+    bool clearWatchedEpisodes = false,
     String? releaseDate,
     bool clearReleaseDate = false,
     EpisodeInfo? nextEpisode,
@@ -407,6 +449,9 @@ class LibraryEntry {
       watchedSeasons: clearWatchedSeasons
           ? null
           : (watchedSeasons ?? this.watchedSeasons),
+      watchedEpisodes: clearWatchedEpisodes
+          ? null
+          : (watchedEpisodes ?? this.watchedEpisodes),
       releaseDate: clearReleaseDate ? null : (releaseDate ?? this.releaseDate),
       nextEpisode: clearNextEpisode ? null : (nextEpisode ?? this.nextEpisode),
       lastEpisode: clearLastEpisode ? null : (lastEpisode ?? this.lastEpisode),
@@ -456,6 +501,9 @@ class LibraryEntry {
     'watchAge': watchAge,
     'rewatchCount': rewatchCount,
     'watchedSeasons': watchedSeasons,
+    'watchedEpisodes': watchedEpisodes?.map(
+      (season, episodes) => MapEntry(season.toString(), episodes),
+    ),
     'releaseDate': releaseDate,
     'nextEpisode': nextEpisode?.toJson(),
     'lastEpisode': lastEpisode?.toJson(),
@@ -508,6 +556,7 @@ class LibraryEntry {
       watchedSeasons: json['watchedSeasons'] == null
           ? null
           : _intList(json['watchedSeasons']),
+      watchedEpisodes: _episodeMap(json['watchedEpisodes']),
       releaseDate: json['releaseDate'] as String?,
       nextEpisode: json['nextEpisode'] is Map
           ? EpisodeInfo.fromJson(
@@ -548,6 +597,20 @@ List<int> _intList(Object? value) {
         .toList();
   }
   return const <int>[];
+}
+
+Map<int, List<int>>? _episodeMap(Object? value) {
+  if (value is! Map) return null;
+  final result = <int, List<int>>{};
+  value.forEach((key, raw) {
+    final season = int.tryParse(key.toString());
+    if (season == null || season <= 0) return;
+    final episodes = _intList(
+      raw,
+    ).where((episode) => episode > 0).toSet().toList()..sort();
+    if (episodes.isNotEmpty) result[season] = episodes;
+  });
+  return result.isEmpty ? null : result;
 }
 
 /// Personal profile collected in onboarding and editable in Settings.

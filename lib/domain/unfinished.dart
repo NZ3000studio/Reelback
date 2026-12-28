@@ -1,3 +1,4 @@
+import 'episode_tracking.dart';
 import 'models.dart';
 
 /// A title in a TMDB collection, normalised so the domain stays pure.
@@ -45,8 +46,15 @@ class UnfinishedShow {
   final LibraryEntry entry;
   final List<SeasonInfo> missingSeasons;
 
-  int get missingEpisodes =>
-      missingSeasons.fold<int>(0, (sum, season) => sum + season.episodeCount);
+  int get missingEpisodes => missingSeasons.fold<int>(0, (sum, season) {
+    final watched = watchedEpisodesInSeason(
+      entry,
+      season.number,
+      episodeCount: season.episodeCount,
+    ).length;
+    final remaining = season.episodeCount - watched;
+    return sum + (remaining > 0 ? remaining : 0);
+  });
 
   int get watchedSeasonCount => entry.regularSeasons
       .where((season) => entry.hasWatchedSeason(season.number))
@@ -143,10 +151,9 @@ List<UnfinishedShow> buildUnwatchedSeasons(
   final shows = <UnfinishedShow>[];
   for (final entry in entries) {
     if (!entry.hasUnwatchedSeasons) continue;
-    final watched = entry.watchedSeasons ?? const <int>[];
     final missing =
         entry.regularSeasons
-            .where((season) => !watched.contains(season.number))
+            .where((season) => !entry.hasWatchedSeason(season.number))
             .toList()
           ..sort((a, b) => a.number.compareTo(b.number));
     if (missing.isEmpty) continue;

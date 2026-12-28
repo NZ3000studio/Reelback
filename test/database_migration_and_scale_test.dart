@@ -188,7 +188,7 @@ void main() {
     },
   );
 
-  test('migrates a v1 library to v3 and keeps every existing entry intact', () async {
+  test('migrates a v1 library to v4 and keeps every existing entry intact', () async {
     final dir = await Directory.systemTemp.createTemp('reelback_v1_');
     addTearDown(() async {
       if (await dir.exists()) await dir.delete(recursive: true);
@@ -281,6 +281,7 @@ CREATE TABLE saved_filters (
     expect(migrated.nextEpisode, isNull);
     expect(migrated.watchSoonRank, isNull);
     expect(migrated.progressSeason, isNull);
+    expect(migrated.watchedEpisodes, isNull);
     expect(migrated.metadataRefreshedAt, isNull);
     final leftoverCache = await db
         .customSelect(
@@ -295,6 +296,9 @@ CREATE TABLE saved_filters (
         watchSoonRank: 1,
         progressSeason: 1,
         progressEpisode: 2,
+        watchedEpisodes: const <int, List<int>>{
+          1: <int>[1, 2],
+        },
         metadataRefreshedAt: DateTime.utc(2026, 6, 1),
       ),
     );
@@ -303,6 +307,9 @@ CREATE TABLE saved_filters (
     expect(reloaded.watchSoonRank, 1);
     expect(reloaded.progressSeason, 1);
     expect(reloaded.progressEpisode, 2);
+    expect(reloaded.watchedEpisodes, const <int, List<int>>{
+      1: <int>[1, 2],
+    });
     expect(reloaded.metadataRefreshedAt, updated.metadataRefreshedAt);
     expect(reloaded.title, 'Old Favourite');
   });
@@ -422,6 +429,110 @@ CREATE TABLE saved_filters (
       expect(dbFile.lengthSync(), lessThan(512 * 1024));
     },
   );
+
+  test('v3 migration adds watched_episodes without losing legacy progress', () async {
+    final dir = await Directory.systemTemp.createTemp('reelback_v3_');
+    addTearDown(() async {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    });
+    final dbFile = File(p.join(dir.path, 'reelback.sqlite'));
+
+    final db = AppDatabase(
+      NativeDatabase(
+        dbFile,
+        setup: (db) {
+          final version = db.select('PRAGMA user_version').single.values.single;
+          if (version != 0) return;
+          db.execute('''
+CREATE TABLE entries (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  tmdb_id INTEGER NOT NULL,
+  media_type TEXT NOT NULL,
+  status TEXT NOT NULL,
+  title TEXT NOT NULL,
+  original_title TEXT NULL,
+  poster_path TEXT NULL,
+  backdrop_path TEXT NULL,
+  release_year INTEGER NULL,
+  overview TEXT NULL,
+  genres TEXT NOT NULL DEFAULT '[]',
+  genre_ids TEXT NOT NULL DEFAULT '[]',
+  original_language TEXT NULL,
+  runtime INTEGER NULL,
+  seasons TEXT NOT NULL DEFAULT '[]',
+  collection_id INTEGER NULL,
+  collection_name TEXT NULL,
+  collection_poster_path TEXT NULL,
+  director TEXT NULL,
+  cast TEXT NOT NULL DEFAULT '[]',
+  providers TEXT NOT NULL DEFAULT '[]',
+  provider_ids TEXT NOT NULL DEFAULT ',',
+  enriched INTEGER NOT NULL DEFAULT 0,
+  rating REAL NULL,
+  loved INTEGER NOT NULL DEFAULT 0,
+  notes TEXT NULL,
+  watch_year INTEGER NULL,
+  watch_age INTEGER NULL,
+  rewatch_count INTEGER NOT NULL DEFAULT 0,
+  watched_seasons TEXT NULL,
+  release_date TEXT NULL,
+  next_episode TEXT NULL,
+  last_episode TEXT NULL,
+  show_status TEXT NULL,
+  watch_soon_rank INTEGER NULL,
+  progress_season INTEGER NULL,
+  progress_episode INTEGER NULL,
+  metadata_refreshed_at TEXT NULL,
+  source TEXT NOT NULL DEFAULT 'manual',
+  added_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(tmdb_id, media_type)
+)''');
+          db.execute('''
+CREATE TABLE settings (
+  key TEXT NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL
+)''');
+          db.execute('''
+CREATE TABLE saved_filters (
+  id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  filter_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+)''');
+          db.execute(
+            "INSERT INTO entries (tmdb_id, media_type, status, title, seasons, watched_seasons, progress_season, progress_episode, added_at, updated_at) "
+            "VALUES (1396, 'tv', 'watched', 'Legacy Show', "
+            "'[{\"number\":1,\"episodeCount\":2},{\"number\":2,\"episodeCount\":4}]', "
+            "'[1]', 2, 1, '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z')",
+          );
+          db.execute('PRAGMA user_version = 3');
+        },
+      ),
+    );
+    addTearDown(db.close);
+    final library = LibraryRepository(db: db);
+
+    final migrated = await library.byKey(1396, MediaType.tv);
+    expect(migrated, isNotNull);
+    expect(migrated!.watchedSeasons, <int>[1]);
+    expect(migrated.progressSeason, 2);
+    expect(migrated.progressEpisode, 1);
+    expect(migrated.watchedEpisodes, isNull);
+    expect(migrated.watchedEpisodeCount, 3);
+
+    await library.save(
+      migrated.copyWith(
+        watchedEpisodes: const <int, List<int>>{
+          2: <int>[1, 3],
+        },
+      ),
+    );
+    final updated = await library.byKey(1396, MediaType.tv);
+    expect(updated!.watchedEpisodes, const <int, List<int>>{
+      2: <int>[1, 3],
+    });
+  });
 
   test(
     '3,000-title library inserts, filters, sorts and aggregates quickly',

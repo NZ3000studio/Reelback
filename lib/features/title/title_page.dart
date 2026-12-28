@@ -11,6 +11,7 @@ import '../../core/widgets/when_sheet.dart';
 import '../../data/entry_builder.dart';
 import '../../data/tmdb/tmdb_client.dart';
 import '../../data/tmdb/tmdb_models.dart';
+import '../../domain/episode_tracking.dart';
 import '../../domain/models.dart';
 import '../../domain/up_next.dart';
 import '../../state/library_actions.dart';
@@ -37,6 +38,7 @@ class TitlePage extends ConsumerStatefulWidget {
 
 class _TitlePageState extends ConsumerState<TitlePage> {
   final ScrollController _scrollController = ScrollController();
+  final Set<int> _expandedSeasons = <int>{};
   bool _refreshing = false;
 
   EntryKey get _key => (tmdbId: widget.tmdbId, mediaType: widget.mediaType);
@@ -221,39 +223,80 @@ class _TitlePageState extends ConsumerState<TitlePage> {
   Future<void> _toggleSeason(
     TmdbDetails details,
     LibraryEntry? entry,
-    int seasonNumber,
+    SeasonInfo season,
     bool selected,
   ) async {
     HapticFeedback.selectionClick();
-    final seasons = _regularSeasons(details);
-    final allNumbers = seasons.map((s) => s.number).toList();
     if (entry == null || entry.status != EntryStatus.watched) {
       if (!selected) return;
       await _setStatus(
         details,
         EntryStatus.watched,
-        watchedSeasons: [seasonNumber],
+        watchedSeasons: <int>[season.number],
       );
       return;
     }
-    final List<int> nextSet;
-    if (entry.watchedSeasons == null) {
-      nextSet = allNumbers.where((n) => n != seasonNumber).toList();
-    } else {
-      final set = <int>{...entry.watchedSeasons!};
-      if (selected) {
-        set.add(seasonNumber);
-      } else {
-        set.remove(seasonNumber);
-      }
-      nextSet = set.toList()..sort();
+    final seasons = _seasonInfos(details, entry);
+    final updated = toggleSeasonWatched(
+      entry,
+      seasons: seasons,
+      seasonNumber: season.number,
+      watched: selected,
+    );
+    if (identical(updated, entry)) return;
+    await _updateEntry(updated);
+  }
+
+  Future<void> _toggleEpisode(
+    TmdbDetails details,
+    LibraryEntry? entry,
+    SeasonInfo season,
+    TmdbEpisode episode,
+    bool selected,
+  ) async {
+    HapticFeedback.selectionClick();
+    final actions = ref.read(libraryActionsProvider);
+    var current = entry;
+    if (current == null || current.status != EntryStatus.watched) {
+      if (!selected) return;
+      current = await actions.setStatusFromDetails(
+        details,
+        EntryStatus.watched,
+        source: 'title',
+        watchedSeasons: const <int>[],
+      );
     }
-    final allSelected =
-        allNumbers.isNotEmpty && nextSet.toSet().containsAll(allNumbers);
+    final seasons = _seasonInfos(details, current);
+    final updated = toggleEpisodeWatched(
+      current,
+      seasons: seasons,
+      seasonNumber: season.number,
+      episodeNumber: episode.episodeNumber,
+      watched: selected,
+    );
+    if (identical(updated, current)) return;
+    await actions.updateEntry(updated);
+  }
+
+  Future<void> _markWholeShow(LibraryEntry entry) async {
+    HapticFeedback.selectionClick();
     final updated = entry.copyWith(
-      watchedSeasons: allSelected ? null : nextSet,
+      clearWatchedSeasons: true,
+      clearWatchedEpisodes: true,
+      clearProgress: true,
     );
     await _updateEntry(updated);
+    if (!mounted) return;
+    showAppSnackBar(context, 'Marked “${entry.title}” as whole show watched');
+  }
+
+  void _toggleExpandedSeason(int seasonNumber) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (!_expandedSeasons.remove(seasonNumber)) {
+        _expandedSeasons.add(seasonNumber);
+      }
+    });
   }
 
   Future<void> _toggleContinueTracking(LibraryEntry entry) async {
@@ -283,19 +326,65 @@ class _TitlePageState extends ConsumerState<TitlePage> {
     }
   }
 
-  List<SeasonInfo> _regularSeasons(TmdbDetails details) {
+  List<SeasonInfo> _seasonInfos(TmdbDetails details, LibraryEntry? entry) {
+    final counts = <int, int>{
+      for (final season in entry?.seasons ?? const <SeasonInfo>[])
+        if (season.episodeCount > 0) season.number: season.episodeCount,
+    };
     final fromDetails = details.seasons
         .where((s) => s.seasonNumber > 0)
         .map(
           (s) => SeasonInfo(
             number: s.seasonNumber,
             name: s.name,
-            episodeCount: s.episodeCount,
+            episodeCount: s.episodeCount > 0
+                ? s.episodeCount
+                : (counts[s.seasonNumber] ?? 0),
             airDate: s.airDate,
           ),
         )
         .toList();
-    return fromDetails;
+    if (fromDetails.isNotEmpty) return fromDetails;
+    return entry?.regularSeasons ?? const <SeasonInfo>[];
+  }
+
+  List<SeasonInfo> _regularSeasons(TmdbDetails details) =>
+      _seasonInfos(details, null);
+
+  String _seasonSubtitle(SeasonInfo season, LibraryEntry? entry) {
+    final parts = <String>[];
+    if (season.episodeCount > 0) parts.add('${season.episodeCount} episodes');
+    if (entry != null && entry.status == EntryStatus.watched) {
+      if (entry.isWholeShowWatched || entry.hasWatchedSeason(season.number)) {
+        if (season.episodeCount > 0) parts.add('all watched');
+      } else {
+        final watched = watchedEpisodesInSeason(
+          entry,
+          season.number,
+          episodeCount: season.episodeCount,
+        ).length;
+        if (watched > 0) parts.add('$watched watched');
+      }
+    }
+    if (season.airDate != null && season.airDate!.length >= 4) {
+      parts.add(season.airDate!.substring(0, 4));
+    }
+    return parts.join(' · ');
+  }
+
+  String _nextUpLabel(LibraryEntry entry) {
+    final item = continueWatchingFor(entry);
+    if (item != null && item.season != null && item.nextEpisodeNumber != null) {
+      return 'Next up: S${item.season!.number} E${item.nextEpisodeNumber}';
+    }
+    final next = nextUnwatchedEpisode(entry);
+    if (next != null) {
+      return 'Next up: S${next.seasonNumber} E${next.episodeNumber}';
+    }
+    if (item != null && item.caughtUp && item.nextEpisode != null) {
+      return 'Caught up · Next: ${item.nextEpisode!.codeLabel}';
+    }
+    return 'Keep its next episode one tap away in Up Next.';
   }
 
   @override
@@ -819,8 +908,15 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                   SectionHeader(
                     title: 'Seasons',
                     subtitle: entryWatched
-                        ? 'Tick what you watched. All ticked = whole show.'
-                        : 'Mark the show as watched to track seasons.',
+                        ? 'Tick episodes or whole seasons. Everything ticked = whole show.'
+                        : 'Open a season to tick episodes, or mark the show watched.',
+                    actionLabel:
+                        entryWatched && entry.isWholeShowWatched == false
+                        ? 'Mark all'
+                        : null,
+                    onAction: entryWatched && entry.isWholeShowWatched == false
+                        ? () => _markWholeShow(entry)
+                        : null,
                   ),
                   AppCard(
                     padding: const EdgeInsets.symmetric(
@@ -830,26 +926,66 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                       children: seasons.map((season) {
                         final checked =
                             entry?.hasWatchedSeason(season.number) ?? false;
-                        return CheckboxListTile(
-                          value: checked,
-                          onChanged: (value) => _toggleSeason(
-                            details,
-                            entry,
-                            season.number,
-                            value ?? false,
-                          ),
-                          controlAffinity: ListTileControlAffinity.leading,
-                          dense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                          ),
-                          title: Text(season.displayName),
-                          subtitle: season.episodeCount > 0
-                              ? Text(
-                                  '${season.episodeCount} episodes'
-                                  '${season.airDate != null && season.airDate!.length >= 4 ? ' · ${season.airDate!.substring(0, 4)}' : ''}',
-                                )
-                              : null,
+                        final expanded = _expandedSeasons.contains(
+                          season.number,
+                        );
+                        return Column(
+                          key: Key('season-block-${season.number}'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            Material(
+                              type: MaterialType.transparency,
+                              child: CheckboxListTile(
+                                key: Key('season-check-${season.number}'),
+                                value: checked,
+                                onChanged: (value) => _toggleSeason(
+                                  details,
+                                  entry,
+                                  season,
+                                  value ?? false,
+                                ),
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                                dense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                ),
+                                title: Text(season.displayName),
+                                subtitle: season.episodeCount > 0
+                                    ? Text(_seasonSubtitle(season, entry))
+                                    : null,
+                                secondary: IconButton(
+                                  key: Key('season-expand-${season.number}'),
+                                  tooltip: expanded
+                                      ? 'Hide episodes'
+                                      : 'Show episodes',
+                                  onPressed: () =>
+                                      _toggleExpandedSeason(season.number),
+                                  icon: AnimatedRotation(
+                                    turns: expanded ? 0.5 : 0,
+                                    duration: const Duration(milliseconds: 180),
+                                    child: const Icon(
+                                      Icons.expand_more_rounded,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (expanded)
+                              _SeasonEpisodesList(
+                                key: Key('season-episodes-${season.number}'),
+                                tvId: summary.id,
+                                season: season,
+                                entry: entry,
+                                onToggle: (episode, value) => _toggleEpisode(
+                                  details,
+                                  entry,
+                                  season,
+                                  episode,
+                                  value,
+                                ),
+                              ),
+                          ],
                         );
                       }).toList(),
                     ),
@@ -911,7 +1047,7 @@ class _TitlePageState extends ConsumerState<TitlePage> {
                                   ),
                                   Text(
                                     entry.progressSeason != null
-                                        ? 'Next up: S${entry.progressSeason} E${(entry.progressEpisode ?? 0) + 1}'
+                                        ? _nextUpLabel(entry)
                                         : 'Keep its next episode one tap away in Up Next.',
                                     style: texts.bodySmall?.copyWith(
                                       color: tokens.muted,
@@ -1123,6 +1259,149 @@ class _TitlePageState extends ConsumerState<TitlePage> {
             : _regularSeasons(details).length);
     if (count <= 0) return '';
     return count == 1 ? '1 season' : '$count seasons';
+  }
+}
+
+class _SeasonEpisodesList extends ConsumerWidget {
+  const _SeasonEpisodesList({
+    super.key,
+    required this.tvId,
+    required this.season,
+    required this.entry,
+    required this.onToggle,
+  });
+
+  final int tvId;
+  final SeasonInfo season;
+  final LibraryEntry? entry;
+  final void Function(TmdbEpisode episode, bool watched) onToggle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = context.tokens;
+    final texts = context.texts;
+    final episodesAsync = ref.watch(
+      tmdbSeasonEpisodesProvider((tvId: tvId, seasonNumber: season.number)),
+    );
+
+    Widget list(List<TmdbEpisode> episodes, {required bool offline}) {
+      if (episodes.isEmpty) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.xs,
+            AppSpacing.md,
+            AppSpacing.sm,
+          ),
+          child: Text(
+            'No episode list available for this season.',
+            style: texts.bodySmall?.copyWith(color: tokens.muted),
+          ),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (offline)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.xs,
+                AppSpacing.md,
+                0,
+              ),
+              child: Text(
+                'Offline — showing episode numbers from your saved metadata.',
+                style: texts.labelSmall?.copyWith(color: tokens.muted),
+              ),
+            ),
+          for (final episode in episodes)
+            Material(
+              type: MaterialType.transparency,
+              child: CheckboxListTile(
+                key: Key(
+                  'episode-check-${season.number}-${episode.episodeNumber}',
+                ),
+                value:
+                    entry != null &&
+                    isEpisodeWatched(
+                      entry!,
+                      season.number,
+                      episode.episodeNumber,
+                    ),
+                onChanged: (value) => onToggle(episode, value ?? false),
+                controlAffinity: ListTileControlAffinity.leading,
+                dense: true,
+                contentPadding: const EdgeInsetsDirectional.only(
+                  start: AppSpacing.md,
+                  end: AppSpacing.sm,
+                ),
+                title: Text(
+                  episode.name.trim().isEmpty
+                      ? 'Episode ${episode.episodeNumber}'
+                      : 'E${episode.episodeNumber} · ${episode.name}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: _episodeSubtitle(episode) == null
+                    ? null
+                    : Text(_episodeSubtitle(episode)!),
+              ),
+            ),
+        ],
+      );
+    }
+
+    List<TmdbEpisode> synthetic() => <TmdbEpisode>[
+      for (var number = 1; number <= season.episodeCount; number++)
+        TmdbEpisode(seasonNumber: season.number, episodeNumber: number),
+    ];
+
+    final Widget content;
+    if (episodesAsync.hasValue) {
+      content = list(episodesAsync.requireValue, offline: false);
+    } else if (episodesAsync.hasError) {
+      content = list(synthetic(), offline: true);
+    } else {
+      content = Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.xs,
+          AppSpacing.md,
+          AppSpacing.sm,
+        ),
+        child: Row(
+          children: <Widget>[
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Text(
+              'Loading episodes…',
+              style: texts.bodySmall?.copyWith(color: tokens.muted),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Material(
+      color: tokens.background.withValues(alpha: 0.35),
+      child: content,
+    );
+  }
+
+  String? _episodeSubtitle(TmdbEpisode episode) {
+    final parts = <String>[];
+    if (episode.airDate != null && episode.airDate!.isNotEmpty) {
+      parts.add(episode.airDate!);
+    }
+    if (episode.runtime != null && episode.runtime! > 0) {
+      parts.add('${episode.runtime} min');
+    }
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 }
 

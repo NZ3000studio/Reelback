@@ -13,6 +13,7 @@ import '../../core/widgets/when_sheet.dart';
 import '../../data/feed_service.dart';
 import '../../data/tmdb/tmdb_client.dart';
 import '../../data/tmdb/tmdb_models.dart';
+import '../../domain/episode_tracking.dart';
 import '../../domain/models.dart';
 import '../../state/feed_controller.dart';
 import '../../state/providers.dart';
@@ -1493,7 +1494,6 @@ class _QuickPanel extends ConsumerWidget {
                         : seasonNumbers;
                     if (numbers.isEmpty) return const SizedBox.shrink();
                     final whole = entry.watchedSeasons == null;
-                    final watched = entry.watchedSeasons ?? const <int>[];
                     return Padding(
                       padding: const EdgeInsets.only(top: AppSpacing.sm),
                       child: SizedBox(
@@ -1506,7 +1506,11 @@ class _QuickPanel extends ConsumerWidget {
                               label: const Text('Whole show'),
                               selected: whole,
                               onSelected: (_) => save(
-                                entry.copyWith(clearWatchedSeasons: true),
+                                entry.copyWith(
+                                  clearWatchedSeasons: true,
+                                  clearWatchedEpisodes: true,
+                                  clearProgress: true,
+                                ),
                               ),
                             ),
                             for (final number in numbers) ...<Widget>[
@@ -1514,31 +1518,25 @@ class _QuickPanel extends ConsumerWidget {
                               ChoiceChip(
                                 key: Key('feed-season-$number'),
                                 label: Text('S$number'),
-                                selected: whole || watched.contains(number),
+                                selected: entry.hasWatchedSeason(number),
                                 onSelected: (selectedNow) {
-                                  List<int> next;
-                                  if (whole) {
-                                    next = numbers
-                                        .where((n) => n != number)
-                                        .toList();
-                                  } else {
-                                    final set = <int>{...watched};
-                                    if (selectedNow) {
-                                      set.add(number);
-                                    } else {
-                                      set.remove(number);
-                                    }
-                                    next = set.toList()..sort();
-                                  }
-                                  final allWatched = numbers.every(
-                                    next.contains,
-                                  );
+                                  final seasons =
+                                      entry.regularSeasons.isNotEmpty
+                                      ? entry.regularSeasons
+                                      : <SeasonInfo>[
+                                          for (final n in numbers)
+                                            SeasonInfo(
+                                              number: n,
+                                              name: 'Season $n',
+                                            ),
+                                        ];
                                   save(
-                                    allWatched
-                                        ? entry.copyWith(
-                                            clearWatchedSeasons: true,
-                                          )
-                                        : entry.copyWith(watchedSeasons: next),
+                                    toggleSeasonWatched(
+                                      entry,
+                                      seasons: seasons,
+                                      seasonNumber: number,
+                                      watched: selectedNow,
+                                    ),
                                   );
                                 },
                               ),

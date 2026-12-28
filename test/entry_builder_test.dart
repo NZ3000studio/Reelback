@@ -122,6 +122,23 @@ void main() {
       expect(entry.watchedSeasons, isNull);
     });
 
+    test('TV snapshot stores explicit episode-level progress', () {
+      final entry = buildEntryFromDetails(
+        tvDetails(),
+        status: EntryStatus.watched,
+        region: 'US',
+        watchedSeasons: const [1],
+        watchedEpisodes: const <int, List<int>>{
+          2: <int>[1, 2],
+        },
+      );
+      expect(entry.watchedSeasons, const [1]);
+      expect(entry.watchedEpisodes, const <int, List<int>>{
+        2: <int>[1, 2],
+      });
+      expect(entry.watchedEpisodeCount, 9);
+    });
+
     test('TV snapshot uses regular seasons and keeps whole-show default', () {
       final entry = buildEntryFromDetails(
         tvDetails(),
@@ -212,11 +229,21 @@ void main() {
         status: EntryStatus.watched,
         title: 'Breaking Bad',
         watchedSeasons: const [1],
+        watchedEpisodes: const <int, List<int>>{
+          2: <int>[1, 3],
+        },
+        progressSeason: 2,
+        progressEpisode: 2,
         addedAt: DateTime(2024, 5, 1),
         updatedAt: DateTime(2024, 5, 2),
       );
       final enriched = enrichEntryWithDetails(original, tvDetails());
       expect(enriched.watchedSeasons, [1]);
+      expect(enriched.watchedEpisodes, const <int, List<int>>{
+        2: <int>[1, 3],
+      });
+      expect(enriched.progressSeason, 2);
+      expect(enriched.progressEpisode, 2);
       expect(enriched.hasUnwatchedSeasons, isTrue);
       expect(enriched.seasons.map((s) => s.number), [0, 1, 2]);
     });

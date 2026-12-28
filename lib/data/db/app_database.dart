@@ -39,6 +39,9 @@ class Entries extends Table {
   IntColumn get rewatchCount => integer().withDefault(const Constant(0))();
   TextColumn get watchedSeasons => text().nullable()();
 
+  /// Partial-season episode map json: season number -> watched episodes.
+  TextColumn get watchedEpisodes => text().nullable()();
+
   /// Exact release/first-air date (`YYYY-MM-DD`) for release radar and dates.
   TextColumn get releaseDate => text().nullable()();
 
@@ -92,7 +95,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.file() : super(driftDatabase(name: 'reelback'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration {
@@ -118,6 +121,9 @@ class AppDatabase extends _$AppDatabase {
           // 25 MB per-app quota.
           await customStatement('DROP TABLE IF EXISTS metadata_cache');
           await customStatement('VACUUM');
+        }
+        if (from < 4) {
+          await m.addColumn(entries, entries.watchedEpisodes);
         }
       },
       beforeOpen: (OpeningDetails details) async {

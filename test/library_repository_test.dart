@@ -24,6 +24,7 @@ LibraryEntry makeEntry({
   int? watchAge,
   List<SeasonInfo> seasons = const <SeasonInfo>[],
   List<int>? watchedSeasons,
+  Map<int, List<int>>? watchedEpisodes,
   DateTime? addedAt,
 }) {
   final timestamp = addedAt ?? DateTime(2025, 1, 1);
@@ -48,6 +49,7 @@ LibraryEntry makeEntry({
     watchAge: watchAge,
     seasons: seasons,
     watchedSeasons: watchedSeasons,
+    watchedEpisodes: watchedEpisodes,
     source: 'test',
     addedAt: timestamp,
     updatedAt: timestamp,
@@ -115,6 +117,35 @@ void main() {
     expect(loaded.watchedSeasons, [1]);
     expect(loaded.enriched, isTrue);
     expect(loaded.source, 'test');
+  });
+
+  test('episode-level progress round-trips through SQLite', () async {
+    await repo.save(
+      makeEntry(
+        tmdbId: 77,
+        title: 'Episode Show',
+        mediaType: MediaType.tv,
+        seasons: const <SeasonInfo>[
+          SeasonInfo(number: 1, episodeCount: 2),
+          SeasonInfo(number: 2, episodeCount: 4),
+        ],
+        watchedSeasons: const <int>[1],
+        watchedEpisodes: const <int, List<int>>{
+          2: <int>[1, 3],
+        },
+      ),
+    );
+    final loaded = await repo.byKey(77, MediaType.tv);
+    expect(loaded, isNotNull);
+    expect(loaded!.watchedSeasons, const <int>[1]);
+    expect(loaded.watchedEpisodes, const <int, List<int>>{
+      2: <int>[1, 3],
+    });
+
+    // Clearing the map persists as SQL NULL and reads back null.
+    await repo.save(loaded.copyWith(clearWatchedEpisodes: true));
+    final cleared = await repo.byKey(77, MediaType.tv);
+    expect(cleared!.watchedEpisodes, isNull);
   });
 
   test('save updates an existing row and keeps original addedAt', () async {

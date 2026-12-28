@@ -225,6 +225,16 @@ final tmdbDetailsProvider = FutureProvider.family<TmdbDetails, EntryKey>(
       ref.watch(tmdbRepositoryProvider).details(key.mediaType, key.tmdbId),
 );
 
+typedef SeasonKey = ({int tvId, int seasonNumber});
+
+/// Episode list for one TV season (cached in the disposable TMDB cache).
+final tmdbSeasonEpisodesProvider =
+    FutureProvider.family<List<TmdbEpisode>, SeasonKey>(
+      (ref, key) => ref
+          .watch(tmdbRepositoryProvider)
+          .seasonEpisodes(key.tvId, key.seasonNumber),
+    );
+
 /// Collection details (cached).
 final tmdbCollectionProvider = FutureProvider.family<TmdbCollection, int>(
   (ref, id) => ref.watch(tmdbRepositoryProvider).collection(id),

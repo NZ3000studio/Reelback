@@ -46,6 +46,7 @@ class LibraryActions {
     double? rating,
     bool? loved,
     List<int>? watchedSeasons,
+    Map<int, List<int>>? watchedEpisodes,
   }) async {
     final library = _ref.read(libraryRepositoryProvider);
     final country = _settings.profile.countryCode;
@@ -67,6 +68,7 @@ class LibraryActions {
         rating: status == EntryStatus.watched ? rating : null,
         loved: loved ?? false,
         watchedSeasons: status == EntryStatus.watched ? watchedSeasons : null,
+        watchedEpisodes: status == EntryStatus.watched ? watchedEpisodes : null,
         now: now,
       );
     } else {
@@ -82,7 +84,14 @@ class LibraryActions {
         if (rating != null) entry = entry.copyWith(rating: rating);
         if (loved != null) entry = entry.copyWith(loved: loved);
         if (watchedSeasons != null) {
-          entry = entry.copyWith(watchedSeasons: watchedSeasons);
+          entry = entry.copyWith(
+            watchedSeasons: watchedSeasons,
+            watchedEpisodes: watchedEpisodes,
+            clearWatchedEpisodes: watchedEpisodes == null,
+            clearProgress: true,
+          );
+        } else if (watchedEpisodes != null) {
+          entry = entry.copyWith(watchedEpisodes: watchedEpisodes);
         }
       } else if (loved != null) {
         entry = entry.copyWith(loved: loved);
@@ -160,6 +169,7 @@ class LibraryActions {
     double? rating,
     bool? loved,
     List<int>? watchedSeasons,
+    Map<int, List<int>>? watchedEpisodes,
   }) async {
     final library = _ref.read(libraryRepositoryProvider);
     final settings = _settings;
@@ -178,6 +188,7 @@ class LibraryActions {
         rating: rating,
         loved: loved,
         watchedSeasons: watchedSeasons,
+        watchedEpisodes: watchedEpisodes,
       );
     }
 
@@ -193,6 +204,7 @@ class LibraryActions {
         rating: status == EntryStatus.watched ? rating : null,
         loved: loved ?? false,
         watchedSeasons: status == EntryStatus.watched ? watchedSeasons : null,
+        watchedEpisodes: status == EntryStatus.watched ? watchedEpisodes : null,
         now: now,
       );
     } else {
@@ -207,6 +219,7 @@ class LibraryActions {
         rating: status == EntryStatus.watched ? rating : null,
         loved: loved ?? false,
         watchedSeasons: status == EntryStatus.watched ? watchedSeasons : null,
+        watchedEpisodes: status == EntryStatus.watched ? watchedEpisodes : null,
         now: now,
       );
     }
@@ -225,6 +238,7 @@ class LibraryActions {
     double? rating,
     bool? loved,
     List<int>? watchedSeasons,
+    Map<int, List<int>>? watchedEpisodes,
   }) async {
     final library = _ref.read(libraryRepositoryProvider);
     final now = DateTime.now();
@@ -239,7 +253,14 @@ class LibraryActions {
       if (rating != null) entry = entry.copyWith(rating: rating);
       if (loved != null) entry = entry.copyWith(loved: loved);
       if (watchedSeasons != null) {
-        entry = entry.copyWith(watchedSeasons: watchedSeasons);
+        entry = entry.copyWith(
+          watchedSeasons: watchedSeasons,
+          watchedEpisodes: watchedEpisodes,
+          clearWatchedEpisodes: watchedEpisodes == null,
+          clearProgress: true,
+        );
+      } else if (watchedEpisodes != null) {
+        entry = entry.copyWith(watchedEpisodes: watchedEpisodes);
       }
     } else if (loved != null) {
       entry = entry.copyWith(loved: loved);
@@ -332,6 +353,7 @@ class LibraryActions {
   Future<LibraryEntry> markWatchedEntry(
     LibraryEntry entry, {
     List<int>? watchedSeasons,
+    Map<int, List<int>>? watchedEpisodes,
   }) async {
     final hadQueueRank = entry.watchSoonRank != null;
     final saved = await updateEntryAndLearn(
@@ -339,6 +361,9 @@ class LibraryActions {
         status: EntryStatus.watched,
         clearWatchSoonRank: true,
         watchedSeasons: watchedSeasons,
+        watchedEpisodes: watchedEpisodes,
+        clearWatchedEpisodes: watchedSeasons != null && watchedEpisodes == null,
+        clearProgress: watchedSeasons != null && watchedEpisodes == null,
         updatedAt: DateTime.now(),
       ),
     );
