@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reelback/data/db/app_database.dart';
@@ -352,6 +354,106 @@ void main() {
       if (items.length >= 10) {
         expect(wildcards, greaterThanOrEqualTo(1));
       }
+    },
+  );
+
+  test(
+    'adds a famous spotlight title from a random non-favourite genre',
+    () async {
+      final spotlightQueries = <Map<String, dynamic>>[];
+      client.handler = (path, query) {
+        switch (path) {
+          case '/genre/movie/list':
+            return <String, dynamic>{
+              'genres': [
+                {'id': 27, 'name': 'Horror'},
+                {'id': 35, 'name': 'Comedy'},
+              ],
+            };
+          case '/genre/tv/list':
+            return <String, dynamic>{
+              'genres': [
+                {'id': 18, 'name': 'Drama'},
+              ],
+            };
+          case '/discover/movie':
+            if (query?['vote_average.gte'] != null) {
+              spotlightQueries.add(Map<String, dynamic>.from(query!));
+              return <String, dynamic>{
+                'page': 1,
+                'total_pages': 1,
+                'results': [
+                  summary(
+                    900,
+                    'Famous Comedy',
+                    popularity: 85,
+                    votes: 5000,
+                    genreIds: const [35],
+                  ),
+                ],
+              };
+            }
+          case '/discover/tv':
+            if (query?['vote_average.gte'] != null) {
+              spotlightQueries.add(Map<String, dynamic>.from(query!));
+              return <String, dynamic>{
+                'page': 1,
+                'total_pages': 1,
+                'results': [
+                  summary(
+                    901,
+                    'Famous Drama',
+                    type: 'tv',
+                    popularity: 75,
+                    votes: 2000,
+                    genreIds: const [18],
+                  ),
+                ],
+              };
+            }
+        }
+        return defaultHandler(path, query);
+      };
+      const settings = AppSettings(
+        profile: UserProfile(
+          favoriteGenreIds: [27],
+          favoriteGenreNames: ['Horror'],
+        ),
+      );
+      final items = await service.buildQueue(
+        settings: settings,
+        answeredKeys: const <String>{},
+        limit: 80,
+        random: math.Random(3),
+      );
+      expect(spotlightQueries, hasLength(2));
+      final movieQuery = spotlightQueries.firstWhere(
+        (q) => q['with_genres'] == '35',
+      );
+      expect(movieQuery['vote_count.gte'], '1000');
+      expect(movieQuery['vote_average.gte'], '6.5');
+      final tvQuery = spotlightQueries.firstWhere(
+        (q) => q['with_genres'] == '18',
+      );
+      expect(tvQuery['vote_count.gte'], '300');
+      expect(spotlightQueries.any((q) => q['with_genres'] == '27'), isFalse);
+
+      final spotlights = items
+          .where((i) => i.candidate.source == 'spotlight')
+          .toList();
+      expect(spotlights, isNotEmpty);
+      expect(
+        spotlights.any(
+          (i) =>
+              i.primaryReason == 'A famous Comedy pick' ||
+              i.primaryReason == 'A famous Drama pick',
+        ),
+        isTrue,
+      );
+      final wildcardSpotlights = items.where(
+        (i) => i.isWildcard && i.primaryReason.startsWith('A famous '),
+      );
+      expect(wildcardSpotlights, isNotEmpty);
     },
   );
 

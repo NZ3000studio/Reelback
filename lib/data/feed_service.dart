@@ -36,6 +36,7 @@ class _PoolEntry {
     this.sharedDirector,
     this.sharedCast,
     this.fromWatchedCollection = false,
+    this.spotlightGenre,
   });
 
   FeedCandidate candidate;
@@ -43,6 +44,7 @@ class _PoolEntry {
   String? sharedDirector;
   String? sharedCast;
   bool fromWatchedCollection;
+  String? spotlightGenre;
 
   GuessCandidate toGuess() {
     return GuessCandidate(
@@ -60,6 +62,7 @@ class _PoolEntry {
       sharedDirector: sharedDirector,
       sharedCast: sharedCast,
       fromWatchedCollection: fromWatchedCollection,
+      spotlightGenre: spotlightGenre,
     );
   }
 }
@@ -138,17 +141,19 @@ class FeedService {
       watched: watched,
       answeredKeys: <String>{...answeredKeys, ...excludeKeys},
     );
+    final rng = random ?? math.Random();
     final pool = await _buildPool(
       settings: settings,
       watched: watched,
       forceRefresh: forceRefresh,
       pageBatch: pageBatch,
+      random: rng,
     );
     if (pool.isEmpty) return const <FeedItem>[];
     final queue = GuessingEngine.buildQueue(
       pool.values.map((entry) => entry.toGuess()),
       profile,
-      random: random,
+      random: rng,
       limit: limit,
     );
     final items = <FeedItem>[];
@@ -213,6 +218,7 @@ class FeedService {
   Future<Map<String, _PoolEntry>> _buildPool({
     required AppSettings settings,
     required List<LibraryEntry> watched,
+    required math.Random random,
     bool forceRefresh = false,
     int pageBatch = 0,
   }) async {
@@ -230,6 +236,7 @@ class FeedService {
       String? recommendedFrom,
       String? director,
       String? cast,
+      String? spotlightGenre,
     }) {
       if (title.id <= 0 || title.adult || title.title.trim().isEmpty) return;
       // Items without any release info are usually unreleased/unusable entries.
@@ -242,6 +249,7 @@ class FeedService {
         existing.recommendedFrom ??= recommendedFrom;
         existing.sharedDirector ??= director;
         existing.sharedCast ??= cast;
+        existing.spotlightGenre ??= spotlightGenre;
         if (fromCollection) existing.fromWatchedCollection = true;
         if (collectionId != null && existing.candidate.collectionId == null) {
           existing.candidate = existing.candidate.copyWith(
@@ -279,6 +287,7 @@ class FeedService {
         sharedDirector: director,
         sharedCast: cast,
         fromWatchedCollection: fromCollection,
+        spotlightGenre: spotlightGenre,
       );
     }
 
@@ -442,6 +451,52 @@ class FeedService {
           }
         }),
       );
+    }
+
+    // --- Random genre spotlight: a very famous title from a genre the user
+    // does not normally watch. These become the feed's wildcards. -----------
+    final hiddenGenres = <String>{
+      ...settings.profile.favoriteGenreNames.map((g) => g.toLowerCase()),
+    };
+    for (final type in MediaType.values) {
+      List<TmdbGenre> genres;
+      try {
+        genres = await tmdb.genres(type, forceRefresh: forceRefresh);
+      } catch (_) {
+        // Best effort: the feed still works without the spotlight.
+        continue;
+      }
+      if (genres.isEmpty) continue;
+      final freshGenres = genres.where((genre) {
+        if (hiddenGenres.contains(genre.name.toLowerCase())) return false;
+        if (settings.profile.favoriteGenreIds.contains(genre.id)) return false;
+        final weight = settings.weights.genreWeights[genre.id] ?? 0;
+        return weight <= 0.2;
+      }).toList();
+      final choices = freshGenres.isNotEmpty ? freshGenres : genres;
+      final genre = choices[random.nextInt(choices.length)];
+      final page = 1 + random.nextInt(2);
+      final minVotes = type == MediaType.movie ? 1000 : 300;
+      tasks.add(() async {
+        try {
+          final result = await tmdb.discover(
+            type,
+            page: page,
+            query: <String, dynamic>{
+              'with_genres': '${genre.id}',
+              'sort_by': 'popularity.desc',
+              'vote_count.gte': '$minVotes',
+              'vote_average.gte': '6.5',
+            },
+            forceRefresh: forceRefresh,
+          );
+          for (final title in result.results.take(8)) {
+            addTitle(title, source: 'spotlight', spotlightGenre: genre.name);
+          }
+        } catch (_) {
+          // The spotlight is optional; ignore its failures.
+        }
+      });
     }
 
     await _runLimited(tasks, concurrency: 4);

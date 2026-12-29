@@ -20,6 +20,7 @@ class GuessCandidate {
     this.sharedDirector,
     this.sharedCast,
     this.fromWatchedCollection = false,
+    this.spotlightGenre,
   });
 
   final String key;
@@ -46,6 +47,10 @@ class GuessCandidate {
 
   /// True when the candidate is a missing part of a watched franchise.
   final bool fromWatchedCollection;
+
+  /// Genre name when the candidate is a famous pick from a random genre,
+  /// used for wildcard discovery slots.
+  final String? spotlightGenre;
 }
 
 /// Everything the engine knows about the user (all local, no network).
@@ -245,6 +250,9 @@ abstract final class GuessingEngine {
 
   static List<String> reasonsFor(GuessCandidate c, GuessProfile profile) {
     final reasons = <String>[];
+    if (c.spotlightGenre != null) {
+      reasons.add('A famous ${c.spotlightGenre} pick');
+    }
     if (c.recommendedFromTitle != null) {
       reasons.add('Because you watched ${c.recommendedFromTitle}');
     }
@@ -335,10 +343,20 @@ abstract final class GuessingEngine {
         ? math.max(1, (total * wildcardRate).round())
         : 0;
 
-    // Wildcards are drawn from the lower half of the scored pool.
+    // Wildcards prefer famous picks from a random genre (the genre spotlight
+    // pool), then fall back to the lower half of the scored pool.
     final lowerHalfStart = math.max(0, scored.length ~/ 2);
+    final spotlightPool =
+        scored.where((e) => e.candidate.spotlightGenre != null).toList()
+          ..shuffle(rng);
     final wildcardPool = scored.sublist(lowerHalfStart).toList()..shuffle(rng);
-    final wildcards = wildcardPool.take(wildcardCount).toList();
+    final wildcards = <QueueEntry>[];
+    final usedKeys = <String>{};
+    for (final entry in <QueueEntry>[...spotlightPool, ...wildcardPool]) {
+      if (wildcards.length >= wildcardCount) break;
+      if (!usedKeys.add(entry.candidate.key)) continue;
+      wildcards.add(entry);
+    }
     final wildcardKeys = wildcards.map((e) => e.candidate.key).toSet();
 
     final main = scored

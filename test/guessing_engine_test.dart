@@ -18,6 +18,7 @@ GuessCandidate candidate({
   String? director,
   String? cast,
   bool fromCollection = false,
+  String? spotlightGenre,
 }) {
   return GuessCandidate(
     key: '${mediaType.key}:$id',
@@ -34,6 +35,7 @@ GuessCandidate candidate({
     sharedDirector: director,
     sharedCast: cast,
     fromWatchedCollection: fromCollection,
+    spotlightGenre: spotlightGenre,
   );
 }
 
@@ -298,6 +300,41 @@ void main() {
       expect(limited, hasLength(20));
       expect(limited.where((e) => e.isWildcard).length, 2);
       expect(limited.map((e) => e.candidate.key).toSet().length, 20);
+    });
+
+    test('genre spotlight picks become wildcards with a famous reason', () {
+      final candidates = <GuessCandidate>[
+        ...List<GuessCandidate>.generate(
+          30,
+          (i) => candidate(
+            id: 100 + i,
+            title: 'Regular $i',
+            popularity: 100 - i.toDouble(),
+            voteCount: 4000,
+          ),
+        ),
+        for (var i = 0; i < 3; i++)
+          candidate(
+            id: 300 + i,
+            title: 'Famous $i',
+            popularity: 10,
+            voteCount: 1000,
+            spotlightGenre: 'Horror',
+          ),
+      ];
+      final queue = GuessingEngine.buildQueue(
+        candidates,
+        const GuessProfile(currentYear: 2026),
+        random: math.Random(7),
+        limit: 20,
+      );
+      final wildcards = queue.where((e) => e.isWildcard).toList();
+      expect(wildcards, hasLength(2));
+      expect(
+        wildcards.every((e) => e.candidate.spotlightGenre == 'Horror'),
+        isTrue,
+      );
+      expect(wildcards.first.primaryReason, 'A famous Horror pick');
     });
 
     test('different seeds change which titles are wildcards', () {
