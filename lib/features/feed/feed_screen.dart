@@ -1164,6 +1164,22 @@ class _TopBar extends StatelessWidget {
             shape: const CircleBorder(),
             clipBehavior: Clip.antiAlias,
             child: IconButton(
+              key: const Key('feed-recommendations'),
+              tooltip: 'Because you loved…',
+              onPressed: () => context.push('/recommendations'),
+              icon: Icon(
+                Icons.recommend_rounded,
+                color: Colors.white.withValues(alpha: 0.9),
+                size: 20,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Material(
+            color: Colors.black.withValues(alpha: 0.45),
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: IconButton(
               key: const Key('feed-refresh'),
               tooltip: 'Refresh feed',
               onPressed: onRefresh,

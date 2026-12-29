@@ -17,6 +17,7 @@ import '../features/me/unfinished_screen.dart';
 import '../features/feed/feed_screen.dart';
 import '../features/onboarding/time_machine_screen.dart';
 import '../features/onboarding/token_screen.dart';
+import '../features/recommendations/recommendations_screen.dart';
 import '../features/shell/home_shell.dart';
 import '../features/search/search_screen.dart';
 import '../features/splash/splash_screen.dart';
@@ -75,6 +76,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/search',
         builder: (context, state) => const SearchScreen(),
+      ),
+      GoRoute(
+        path: '/recommendations',
+        builder: (context, state) => const RecommendationsScreen(),
       ),
       GoRoute(path: '/lists', builder: (context, state) => const ListsScreen()),
       GoRoute(

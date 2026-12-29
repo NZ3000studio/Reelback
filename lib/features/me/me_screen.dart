@@ -209,6 +209,13 @@ class MeScreen extends ConsumerWidget {
             childAspectRatio: 0.98,
             children: <Widget>[
               _FeatureCard(
+                key: const Key('me-recommendations'),
+                icon: Icons.recommend_rounded,
+                title: 'Recommended for you',
+                subtitle: 'Because you loved… rows',
+                onTap: () => context.push('/recommendations'),
+              ),
+              _FeatureCard(
                 key: const Key('me-life'),
                 icon: Icons.timeline_rounded,
                 title: 'My Life in Movies',

@@ -4,6 +4,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:reelback/core/theme/app_theme.dart';
 import 'package:reelback/data/db/app_database.dart';
 import 'package:reelback/data/enrichment_service.dart';
@@ -610,6 +611,50 @@ void main() {
     final whole = await library.byKey(3, MediaType.tv);
     expect(whole!.watchedSeasons, isNull);
     expect(whole.isWholeShowWatched, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('top bar opens the recommendations route', (tester) async {
+    final router = GoRouter(
+      initialLocation: '/for-you',
+      routes: <RouteBase>[
+        GoRoute(
+          path: '/for-you',
+          builder: (context, state) => const FeedScreen(),
+        ),
+        GoRoute(
+          path: '/recommendations',
+          builder: (context, state) =>
+              const Scaffold(body: Text('Recommendations route')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          feedServiceProvider.overrideWithValue(feed),
+          enrichmentServiceProvider.overrideWithValue(FakeEnrichmentService()),
+          tokenStoreProvider.overrideWithValue(MemoryTokenStore()),
+        ],
+        child: MaterialApp.router(theme: AppTheme.dark(), routerConfig: router),
+      ),
+    );
+    await tester.pump();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+
+    final button = find.byKey(const Key('feed-recommendations'));
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Recommendations route'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));

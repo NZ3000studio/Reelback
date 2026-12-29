@@ -347,24 +347,22 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final content = Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: color ?? tokens.surfaceRaised,
-        borderRadius: borderRadius,
-        border: Border.all(color: tokens.outline),
-      ),
-      child: child,
-    );
-    if (onTap == null && onLongPress == null) return content;
+    final padded = Padding(padding: padding, child: child);
     return Material(
-      color: Colors.transparent,
-      child: InkWell(
+      color: color ?? tokens.surfaceRaised,
+      shape: RoundedRectangleBorder(
         borderRadius: borderRadius,
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: content,
+        side: BorderSide(color: tokens.outline),
       ),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null && onLongPress == null
+          ? padded
+          : InkWell(
+              borderRadius: borderRadius,
+              onTap: onTap,
+              onLongPress: onLongPress,
+              child: padded,
+            ),
     );
   }
 }

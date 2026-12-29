@@ -14,6 +14,7 @@ import '../data/feed_service.dart';
 import '../data/home_widget_bridge.dart';
 import '../data/import_service.dart';
 import '../data/library_repository.dart';
+import '../data/recommendations_service.dart';
 import '../data/settings_repository.dart';
 import '../data/time_machine_service.dart';
 import '../data/tmdb/tmdb_models.dart';
@@ -69,6 +70,10 @@ final feedServiceProvider = Provider<FeedService>((ref) {
 
 final timeMachineServiceProvider = Provider<TimeMachineService>((ref) {
   return TimeMachineService(tmdb: ref.watch(tmdbRepositoryProvider));
+});
+
+final recommendationsServiceProvider = Provider<RecommendationsService>((ref) {
+  return RecommendationsService(tmdb: ref.watch(tmdbRepositoryProvider));
 });
 
 final enrichmentServiceProvider = Provider<EnrichmentService>((ref) {
