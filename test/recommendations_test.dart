@@ -93,8 +93,10 @@ TmdbDetails _details(
 class _ScriptedClient extends TmdbClient {
   _ScriptedClient(this.handler) : super(tokenProvider: () => 'fake-token');
 
-  Map<String, dynamic> Function(String path) handler;
+  Map<String, dynamic> Function(String path, Map<String, dynamic>? query)
+  handler;
   final List<String> calls = <String>[];
+  final List<Map<String, dynamic>?> queries = <Map<String, dynamic>?>[];
 
   @override
   Future<Map<String, dynamic>> getJson(
@@ -103,18 +105,46 @@ class _ScriptedClient extends TmdbClient {
     String? token,
   }) async {
     calls.add(path);
-    return handler(path);
+    queries.add(query);
+    return handler(path, query);
   }
 }
 
 class _FakeTmdbRepository implements TmdbRepository {
   final Map<String, TmdbDetails> responses = <String, TmdbDetails>{};
   final Map<String, Object> failures = <String, Object>{};
+  final Map<String, TmdbPage<TmdbTitle>> similarResponses =
+      <String, TmdbPage<TmdbTitle>>{};
+  final Map<String, TmdbPage<TmdbTitle>> discoverResponses =
+      <String, TmdbPage<TmdbTitle>>{};
   final List<String> calls = <String>[];
   final List<bool> forceFlags = <bool>[];
 
   void respond(MediaType type, int id, TmdbDetails details) {
     responses['${type.key}:$id'] = details;
+  }
+
+  void respondSimilar(MediaType type, int id, List<TmdbTitle> titles) {
+    similarResponses['${type.key}:$id'] = TmdbPage<TmdbTitle>(
+      page: 1,
+      totalPages: 1,
+      totalResults: titles.length,
+      results: titles,
+    );
+  }
+
+  void respondDiscover(
+    MediaType type,
+    int genreId,
+    List<TmdbTitle> titles, {
+    int page = 1,
+  }) {
+    discoverResponses['${type.key}:$genreId:$page'] = TmdbPage<TmdbTitle>(
+      page: page,
+      totalPages: 2,
+      totalResults: titles.length,
+      results: titles,
+    );
   }
 
   @override
@@ -133,6 +163,31 @@ class _FakeTmdbRepository implements TmdbRepository {
       throw TmdbException('No fake details for $key', statusCode: 404);
     }
     return details;
+  }
+
+  @override
+  Future<TmdbPage<TmdbTitle>> similar(
+    MediaType type,
+    int id, {
+    int page = 1,
+    bool forceRefresh = false,
+  }) async {
+    calls.add('similar:${type.key}:$id:$page');
+    return similarResponses['${type.key}:$id'] ??
+        const TmdbPage<TmdbTitle>.empty();
+  }
+
+  @override
+  Future<TmdbPage<TmdbTitle>> discover(
+    MediaType type, {
+    Map<String, dynamic>? query,
+    int page = 1,
+    bool forceRefresh = false,
+  }) async {
+    final genre = query?['with_genres'] ?? '';
+    calls.add('discover:${type.key}:$genre:$page');
+    return discoverResponses['${type.key}:$genre:$page'] ??
+        const TmdbPage<TmdbTitle>.empty();
   }
 
   @override
@@ -168,31 +223,27 @@ Future<void> _cleanup(WidgetTester tester) async {
 
 void main() {
   group('recommendation rows domain', () {
-    test('favourites are watched titles that are loved or rated 8/10+', () {
+    test('any watched title can seed a row', () {
       expect(
-        isRecommendationFavourite(_entry(id: 1, title: 'Loved', loved: true)),
+        canSeedRecommendations(_entry(id: 1, title: 'Loved', loved: true)),
         isTrue,
       );
       expect(
-        isRecommendationFavourite(_entry(id: 2, title: 'High', rating: 4.5)),
+        canSeedRecommendations(_entry(id: 2, title: 'High', rating: 4.5)),
         isTrue,
       );
       expect(
-        isRecommendationFavourite(_entry(id: 3, title: 'Edge', rating: 4.0)),
+        canSeedRecommendations(_entry(id: 3, title: 'Mid', rating: 3.5)),
         isTrue,
       );
       expect(
-        isRecommendationFavourite(_entry(id: 4, title: 'Mid', rating: 3.5)),
-        isFalse,
+        canSeedRecommendations(_entry(id: 4, title: 'Unrated watched')),
+        isTrue,
       );
       expect(
-        isRecommendationFavourite(_entry(id: 5, title: 'Unrated watched')),
-        isFalse,
-      );
-      expect(
-        isRecommendationFavourite(
+        canSeedRecommendations(
           _entry(
-            id: 6,
+            id: 5,
             title: 'Want loved',
             status: EntryStatus.want,
             loved: true,
@@ -201,7 +252,7 @@ void main() {
         isFalse,
       );
       expect(
-        isRecommendationFavourite(_entry(id: 7, title: '   ', loved: true)),
+        canSeedRecommendations(_entry(id: 6, title: '   ', loved: true)),
         isFalse,
       );
     });
@@ -211,20 +262,23 @@ void main() {
         _entry(id: 1, title: 'Rated 8', rating: 4.0),
         _entry(id: 2, title: 'Loved Low', loved: true, rating: 3.0),
         _entry(id: 3, title: 'Loved High', loved: true, rating: 4.5),
-        _entry(id: 4, title: 'Not favourite', rating: 3.0),
+        _entry(id: 4, title: 'Mid rated', rating: 3.0),
         _entry(id: 5, title: 'Rewatched 8', rating: 4.0, rewatchCount: 2),
+        _entry(id: 6, title: 'Just watched'),
       ]);
       expect(seeds.map((e) => e.title).toList(), <String>[
         'Loved High',
         'Loved Low',
         'Rewatched 8',
         'Rated 8',
+        'Mid rated',
+        'Just watched',
       ]);
       expect(recommendationSeeds(seeds, limit: 2).length, 2);
       expect(recommendationSeeds(seeds, limit: 0), isEmpty);
     });
 
-    test('row titles and reasons reflect the favourite signal', () {
+    test('row titles and reasons reflect the watch signal', () {
       final loved = _entry(
         id: 1,
         title: 'Shrek',
@@ -241,6 +295,10 @@ void main() {
       final rated = _entry(id: 2, title: 'Heat', rating: 4.0);
       expect(recommendationRowTitle(rated), 'Because you rated Heat 8/10');
       expect(recommendationSeedReason(rated), 'rated 8/10');
+
+      final watched = _entry(id: 3, title: 'Dune');
+      expect(recommendationRowTitle(watched), 'Because you watched Dune');
+      expect(recommendationSeedReason(watched), 'From your watch history');
     });
 
     test('build rows omit library titles and dedupe across rows', () {
@@ -317,7 +375,7 @@ void main() {
     setUp(() {
       cacheDb = MetadataCacheDatabase(NativeDatabase.memory());
       now = DateTime(2026, 1, 1);
-      client = _ScriptedClient((path) => <String, dynamic>{});
+      client = _ScriptedClient((path, query) => <String, dynamic>{});
       tmdb = TmdbRepository(client: client, cacheDb: cacheDb, clock: () => now);
       service = RecommendationsService(tmdb: tmdb);
     });
@@ -332,7 +390,7 @@ void main() {
         _entry(id: 809, title: 'Shrek 2', rating: 4.5),
         _entry(id: 900, title: 'Just Wanted', status: EntryStatus.want),
       ];
-      client.handler = (path) {
+      client.handler = (path, query) {
         if (path == '/movie/808') {
           return <String, dynamic>{
             ..._details(808, 'Shrek').summary.toJson(),
@@ -355,11 +413,22 @@ void main() {
             },
           };
         }
+        if (path.endsWith('/similar')) {
+          return <String, dynamic>{'results': const <Map<String, dynamic>>[]};
+        }
         throw const TmdbException('Unexpected path');
       };
 
       final rows = await service.buildRows(entries: entries);
-      expect(client.calls, <String>['/movie/808', '/movie/809']);
+      final detailCalls =
+          client.calls
+              .where(
+                (path) =>
+                    path.startsWith('/movie/') && !path.endsWith('/similar'),
+              )
+              .toList()
+            ..sort();
+      expect(detailCalls, <String>['/movie/808', '/movie/809']);
       expect(rows.length, 2);
       expect(rows[0].seed.title, 'Shrek');
       expect(rows[0].title, 'Because you loved Shrek');
@@ -377,9 +446,12 @@ void main() {
         _entry(id: 1, title: 'Loved One', loved: true),
         _entry(id: 2, title: 'Loved Two', loved: true),
       ];
-      client.handler = (path) {
+      client.handler = (path, query) {
         if (path == '/movie/2') {
           throw const TmdbException.network();
+        }
+        if (path.endsWith('/similar')) {
+          return <String, dynamic>{'results': const <Map<String, dynamic>>[]};
         }
         return <String, dynamic>{
           ..._details(1, 'Loved One').summary.toJson(),
@@ -400,7 +472,7 @@ void main() {
       final entries = <LibraryEntry>[
         _entry(id: 1, title: 'Loved One', loved: true),
       ];
-      client.handler = (path) => throw const TmdbException.network();
+      client.handler = (path, query) => throw const TmdbException.network();
       await expectLater(
         service.buildRows(entries: entries),
         throwsA(isA<TmdbException>()),
@@ -411,19 +483,24 @@ void main() {
       final entries = <LibraryEntry>[
         _entry(id: 1, title: 'Loved One', loved: true),
       ];
-      client.handler = (path) => <String, dynamic>{
-        ..._details(1, 'Loved One').summary.toJson(),
-        'recommendations': {
-          'results': <Map<String, dynamic>>[
-            _tmdbTitle(10, 'Fresh One').toJson(),
-          ],
-        },
+      client.handler = (path, query) {
+        if (path.endsWith('/similar')) {
+          return <String, dynamic>{'results': const <Map<String, dynamic>>[]};
+        }
+        return <String, dynamic>{
+          ..._details(1, 'Loved One').summary.toJson(),
+          'recommendations': {
+            'results': <Map<String, dynamic>>[
+              _tmdbTitle(10, 'Fresh One').toJson(),
+            ],
+          },
+        };
       };
       final first = await service.buildRows(entries: entries);
       expect(first.single.items.single.title, 'Fresh One');
 
       now = now.add(const Duration(days: 400));
-      client.handler = (path) => throw const TmdbException.network();
+      client.handler = (path, query) => throw const TmdbException.network();
       final offline = await service.buildRows(entries: entries);
       expect(offline.single.items.single.title, 'Fresh One');
 
@@ -438,9 +515,97 @@ void main() {
       expect(forced.single.items.single.title, 'Fresh One');
     });
 
-    test('no favourite seeds short-circuits without network', () async {
+    test('unrated watched titles still get recommendations', () async {
+      final entries = <LibraryEntry>[_entry(id: 50, title: 'Quick Watched')];
+      client.handler = (path, query) {
+        if (path == '/movie/50') {
+          return <String, dynamic>{
+            ..._details(50, 'Quick Watched').summary.toJson(),
+            'recommendations': {
+              'results': <Map<String, dynamic>>[
+                _tmdbTitle(51, 'A Good Pick').toJson(),
+              ],
+            },
+          };
+        }
+        if (path.endsWith('/similar')) {
+          return <String, dynamic>{'results': const <Map<String, dynamic>>[]};
+        }
+        return <String, dynamic>{'results': const <Map<String, dynamic>>[]};
+      };
+
+      final rows = await service.buildRows(entries: entries);
+      expect(rows, hasLength(1));
+      expect(rows.single.title, 'Because you watched Quick Watched');
+      expect(rows.single.items.single.title, 'A Good Pick');
+    });
+
+    test(
+      'falls back to similar titles when recommendations are empty',
+      () async {
+        final entries = <LibraryEntry>[_entry(id: 100, title: 'Quiet Seed')];
+        client.handler = (path, query) {
+          if (path == '/movie/100') {
+            return <String, dynamic>{
+              ..._details(100, 'Quiet Seed').summary.toJson(),
+              'recommendations': {'results': const <Map<String, dynamic>>[]},
+            };
+          }
+          if (path == '/movie/100/similar') {
+            return <String, dynamic>{
+              'results': <Map<String, dynamic>>[
+                _tmdbTitle(101, 'Similar Pick').toJson(),
+              ],
+            };
+          }
+          return <String, dynamic>{'results': const <Map<String, dynamic>>[]};
+        };
+
+        final rows = await service.buildRows(entries: entries);
+        expect(client.calls, contains('/movie/100/similar'));
+        expect(rows, hasLength(1));
+        expect(rows.single.items.single.title, 'Similar Pick');
+      },
+    );
+
+    test('falls back to genre discover when similar is also empty', () async {
+      final entries = <LibraryEntry>[_entry(id: 200, title: 'Genre Seed')];
+      client.handler = (path, query) {
+        if (path == '/movie/200') {
+          return <String, dynamic>{
+            ..._details(200, 'Genre Seed').summary.toJson(),
+            'genres': [
+              {'id': 16, 'name': 'Animation'},
+            ],
+            'recommendations': {'results': const <Map<String, dynamic>>[]},
+          };
+        }
+        if (path == '/movie/200/similar') {
+          return <String, dynamic>{'results': const <Map<String, dynamic>>[]};
+        }
+        if (path == '/discover/movie') {
+          final page = query?['page'] ?? 1;
+          return <String, dynamic>{
+            'page': page,
+            'total_pages': 2,
+            'results': page == 1
+                ? <Map<String, dynamic>>[_tmdbTitle(201, 'Genre Pick').toJson()]
+                : const <Map<String, dynamic>>[],
+          };
+        }
+        throw const TmdbException('Unexpected path');
+      };
+
+      final rows = await service.buildRows(entries: entries);
+      final discoverIndex = client.calls.indexOf('/discover/movie');
+      expect(discoverIndex, isNonNegative);
+      expect(client.queries[discoverIndex]?['with_genres'], '16');
+      expect(rows, hasLength(1));
+      expect(rows.single.items.single.title, 'Genre Pick');
+    });
+
+    test('no watched titles short-circuits without network', () async {
       final entries = <LibraryEntry>[
-        _entry(id: 1, title: 'Unrated watched'),
         _entry(
           id: 2,
           title: 'Wanted loved',
@@ -513,7 +678,32 @@ void main() {
       await _cleanup(tester);
     });
 
-    testWidgets('shows the no-favourites empty state without calling TMDB', (
+    testWidgets('shows rows from unrated watched history', (tester) async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final library = LibraryRepository(db: db);
+      await library.save(_entry(id: 808, title: 'Shrek'));
+      final tmdb = _FakeTmdbRepository()
+        ..respond(
+          MediaType.movie,
+          808,
+          _details(
+            808,
+            'Shrek',
+            recommendations: <TmdbTitle>[_tmdbTitle(809, 'Shrek 2')],
+          ),
+        );
+
+      await _pumpScreen(tester, db: db, tmdb: tmdb);
+
+      expect(find.text('Because you watched Shrek'), findsOneWidget);
+      expect(find.text('From your watch history'), findsOneWidget);
+      expect(find.byKey(const Key('rec-card-movie:809')), findsOneWidget);
+
+      await _cleanup(tester);
+    });
+
+    testWidgets('shows empty state without watched titles and skips TMDB', (
       tester,
     ) async {
       final db = AppDatabase(NativeDatabase.memory());
@@ -526,7 +716,7 @@ void main() {
         find.byKey(const Key('recommendations-no-favourites')),
         findsOneWidget,
       );
-      expect(find.text('Love a few titles first'), findsOneWidget);
+      expect(find.text('Watch a few titles first'), findsOneWidget);
       expect(tmdb.calls, isEmpty);
 
       await _cleanup(tester);

@@ -1,17 +1,13 @@
 import 'models.dart';
 import 'rating.dart';
 
-/// How many "Because you loved…" rows a recommendations page shows.
+/// How many recommendation rows a recommendations page shows.
 const int maxRecommendationRows = 6;
 
 /// Maximum number of fresh titles in one recommendation row.
 const int recommendationsPerRow = 12;
 
-/// A watched title starts a recommendation row when it was loved or rated
-/// 4.0/5.0 (8/10) or higher.
-const double favouriteRatingThreshold = 4.0;
-
-/// One "Because you loved…" row anchored to a watched favourite.
+/// One recommendation row anchored to a watched title.
 class RecommendationRow {
   const RecommendationRow({required this.seed, required this.items});
 
@@ -23,16 +19,17 @@ class RecommendationRow {
   String get subtitle => recommendationSeedReason(seed);
 }
 
-bool isRecommendationFavourite(LibraryEntry entry) {
+/// Any watched title can seed a row. Loved and highly rated titles are
+/// preferred by [recommendationSeeds], but keeping the bar this low means a
+/// library built from quick “Watched” taps still gets useful recommendations.
+bool canSeedRecommendations(LibraryEntry entry) {
   if (entry.status != EntryStatus.watched) return false;
-  if (entry.title.trim().isEmpty) return false;
-  if (entry.loved) return true;
-  final rating = entry.rating;
-  return rating != null && rating >= favouriteRatingThreshold;
+  return entry.title.trim().isNotEmpty;
 }
 
-/// Watched favourites ordered by strongest signal first: loved before merely
-/// rated, higher ratings next, then rewatches and most recently touched.
+/// Watched titles ordered by strongest signal first: loved before merely
+/// rated, higher ratings next, then rewatches, most recently touched, and
+/// finally title. Unrated watched titles fill remaining slots.
 List<LibraryEntry> recommendationSeeds(
   Iterable<LibraryEntry> entries, {
   int limit = maxRecommendationRows,
@@ -41,7 +38,7 @@ List<LibraryEntry> recommendationSeeds(
   final seen = <String>{};
   final seeds = <LibraryEntry>[];
   for (final entry in entries) {
-    if (!isRecommendationFavourite(entry)) continue;
+    if (!canSeedRecommendations(entry)) continue;
     if (!seen.add(entry.key)) continue;
     seeds.add(entry);
   }
@@ -78,7 +75,7 @@ String recommendationSeedReason(LibraryEntry seed) {
     if (seed.rewatchCount > 0) 'rewatched ${seed.rewatchCount}×',
   ];
   if (parts.isNotEmpty) return parts.join(' · ');
-  return 'From your watched favourites';
+  return 'From your watch history';
 }
 
 /// Groups TMDB recommendations under their favourite seed, skipping every

@@ -72,7 +72,7 @@ class RecommendationsScreen extends ConsumerWidget {
     final rowsAsync = ref.watch(recommendationsProvider);
     final entries =
         ref.watch(allEntriesProvider).value ?? const <LibraryEntry>[];
-    final hasFavouriteSeeds = recommendationSeeds(entries, limit: 1).isNotEmpty;
+    final hasWatchedSeeds = recommendationSeeds(entries, limit: 1).isNotEmpty;
 
     return Scaffold(
       key: const Key('recommendations-screen'),
@@ -100,8 +100,8 @@ class RecommendationsScreen extends ConsumerWidget {
         ),
         data: (rows) {
           if (rows.isEmpty) {
-            if (!hasFavouriteSeeds) {
-              return const _NoFavourites();
+            if (!hasWatchedSeeds) {
+              return const _NoWatchedTitles();
             }
             return _NoFreshRows(onRefresh: () => _refresh(context, ref));
           }
@@ -148,7 +148,7 @@ class RecommendationsScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(
-                        'Rows built by TMDB from the titles you loved or rated 8/10 or higher. Browse slowly — this page is separate from your For You feed.',
+                        'Rows built by TMDB from the titles you loved, rated, or watched — strongest favourites first. Browse slowly — this page is separate from your For You feed.',
                         style: texts.bodyMedium?.copyWith(color: tokens.muted),
                       ),
                     ],
@@ -350,17 +350,17 @@ class _RecommendationsLoading extends StatelessWidget {
   }
 }
 
-class _NoFavourites extends StatelessWidget {
-  const _NoFavourites();
+class _NoWatchedTitles extends StatelessWidget {
+  const _NoWatchedTitles();
 
   @override
   Widget build(BuildContext context) {
     return EmptyState(
       key: const Key('recommendations-no-favourites'),
       icon: Icons.favorite_border_rounded,
-      title: 'Love a few titles first',
+      title: 'Watch a few titles first',
       message:
-          'Double-tap a title you love in For You, or rate a watched title 8/10 or higher. We’ll build rows like “Because you loved…” from your favourites.',
+          'Mark a title watched in For You or your library, then come back. We’ll build rows like “Because you loved…” from your watch history — rating or loving titles helps them rise to the top.',
       actionLabel: 'Find titles in For You',
       onAction: () => context.go('/for-you'),
     );
@@ -379,7 +379,7 @@ class _NoFreshRows extends StatelessWidget {
       icon: Icons.auto_awesome_outlined,
       title: 'No new picks yet',
       message:
-          'TMDB didn’t return anything new for your favourites that isn’t already in your library. Love or rate a few more titles, then refresh.',
+          'TMDB didn’t return anything new for your watched titles that isn’t already in your library. Watch or rate a few more titles, then refresh.',
       actionLabel: 'Refresh',
       onAction: onRefresh,
     );

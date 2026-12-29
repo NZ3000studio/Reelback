@@ -166,6 +166,25 @@ class TmdbRepository {
     return _parseTitlePage(raw, mediaType: type);
   }
 
+  /// Titles similar to one movie/show, used as a fallback when TMDB has no
+  /// recommendations for a watched favorite. Cached alongside details.
+  Future<TmdbPage<TmdbTitle>> similar(
+    MediaType type,
+    int id, {
+    int page = 1,
+    bool forceRefresh = false,
+  }) async {
+    if (id <= 0) return const TmdbPage<TmdbTitle>.empty();
+    final params = <String, dynamic>{'language': 'en-US', 'page': page};
+    final raw = await _cachedJson(
+      'list:similar:${type.key}:$id:$page',
+      ttl: detailsTtl,
+      forceRefresh: forceRefresh,
+      fetch: () => client.getJson('/${type.key}/$id/similar', query: params),
+    );
+    return _parseTitlePage(raw, mediaType: type);
+  }
+
   Future<TmdbPage<TmdbTitle>> search(
     String query, {
     MediaType? type,
