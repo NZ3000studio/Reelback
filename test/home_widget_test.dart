@@ -12,6 +12,7 @@ import 'package:reelback/data/home_widget_bridge.dart';
 import 'package:reelback/data/library_repository.dart';
 import 'package:reelback/domain/home_widget.dart';
 import 'package:reelback/domain/models.dart';
+import 'package:reelback/state/deep_links.dart';
 import 'package:reelback/state/home_widget_sync.dart';
 import 'package:reelback/state/providers.dart';
 
@@ -69,10 +70,20 @@ Future<void> _cleanup(WidgetTester tester) async {
 
 class _FakeHomeWidgetBridge implements HomeWidgetBridge {
   final List<HomeWidgetSnapshot> snapshots = <HomeWidgetSnapshot>[];
+  String? nextLaunchTarget;
+  int consumeCalls = 0;
 
   @override
   Future<void> update(HomeWidgetSnapshot snapshot) async {
     snapshots.add(snapshot);
+  }
+
+  @override
+  Future<String?> consumeLaunchTarget() async {
+    consumeCalls++;
+    final target = nextLaunchTarget;
+    nextLaunchTarget = null;
+    return target;
   }
 }
 
@@ -185,10 +196,53 @@ void main() {
           'nextEpisode',
           'tonightPick',
           'randomWatchlist',
+          'comingSoon',
         ]),
       );
       expect((json['tonightPick'] as Map<String, dynamic>)['tmdbId'], 1);
       expect(json['nextEpisode'], isNull);
+    });
+
+    test('builds a Coming soon suggestion from the release radar', () {
+      final snapshot = buildHomeWidgetSnapshot(
+        <LibraryEntry>[
+          _entry(tmdbId: 77, title: 'Coming Movie', releaseYear: 2027),
+        ],
+        now: _now,
+        random: Random(1),
+      );
+      expect(snapshot.comingSoon, isNotNull);
+      expect(snapshot.comingSoon!.eyebrow, 'Coming soon');
+      expect(snapshot.comingSoon!.subtitle, 'New movie');
+
+      final wanted = _entry(
+        tmdbId: 78,
+        title: 'Coming Movie',
+        releaseYear: 2027,
+      );
+      final withRelease = LibraryEntry(
+        tmdbId: wanted.tmdbId,
+        mediaType: wanted.mediaType,
+        status: wanted.status,
+        title: wanted.title,
+        releaseYear: wanted.releaseYear,
+        releaseDate: '2027-01-10',
+        addedAt: wanted.addedAt,
+        updatedAt: wanted.updatedAt,
+      );
+      final upcoming = buildHomeWidgetSnapshot(
+        <LibraryEntry>[withRelease],
+        now: _now,
+        random: Random(1),
+      );
+      expect(upcoming.comingSoon, isNotNull);
+      expect(upcoming.comingSoon!.kind, HomeWidgetKind.comingSoon);
+      expect(upcoming.comingSoon!.title, 'Coming Movie');
+      expect(upcoming.comingSoon!.eyebrow, 'Coming soon');
+      expect(upcoming.comingSoon!.subtitle, 'New movie · Jan 10, 2027');
+      final json = upcoming.toJson();
+      expect(json.keys, contains('comingSoon'));
+      expect((json['comingSoon'] as Map<String, dynamic>)['tmdbId'], 78);
     });
 
     test('empty and watched-only libraries produce an empty snapshot', () {
@@ -250,6 +304,28 @@ void main() {
     expect(decoded['tonightPick'], isNull);
   });
 
+  testWidgets('platform bridge consumes a widget launch route', (tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    MethodCall? captured;
+    messenger.setMockMethodCallHandler(PlatformHomeWidgetBridge.channel, (
+      call,
+    ) async {
+      captured = call;
+      return '/title/tv/1399';
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        PlatformHomeWidgetBridge.channel,
+        null,
+      ),
+    );
+
+    final route = await PlatformHomeWidgetBridge().consumeLaunchTarget();
+    expect(captured?.method, 'consumeLaunchTarget');
+    expect(route, '/title/tv/1399');
+  });
+
   testWidgets('host pushes a fresh snapshot when the library changes', (
     tester,
   ) async {
@@ -284,6 +360,33 @@ void main() {
     await _cleanup(tester);
   });
 
+  testWidgets('host consumes and routes a widget tap target', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final fake = _FakeHomeWidgetBridge()..nextLaunchTarget = '/title/movie/603';
+    final routes = <String>[];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          homeWidgetBridgeProvider.overrideWithValue(fake),
+          deepLinkNavigatorProvider.overrideWithValue((route) async {
+            routes.add(route);
+          }),
+        ],
+        child: const MaterialApp(
+          home: HomeWidgetHost(child: Scaffold(body: Text('Home'))),
+        ),
+      ),
+    );
+    await _settle(tester);
+    expect(fake.consumeCalls, greaterThanOrEqualTo(1));
+    expect(routes, contains('/title/movie/603'));
+
+    await _cleanup(tester);
+  });
+
   test('Android manifest and resources wire the home screen widget', () {
     final manifest = File(
       'android/app/src/main/AndroidManifest.xml',
@@ -313,6 +416,9 @@ void main() {
       'android/app/src/main/res/layout/reelback_widget_configure.xml',
       'android/app/src/main/res/drawable/widget_background.xml',
       'android/app/src/main/res/drawable/widget_icon_background.xml',
+      'android/app/src/main/res/drawable/widget_background_black.xml',
+      'android/app/src/main/res/drawable/widget_background_light.xml',
+      'android/app/src/main/res/drawable/widget_icon_background_light.xml',
       'android/app/src/main/res/drawable/ic_widget_reelback.xml',
       'android/app/src/main/res/values/strings.xml',
     ]) {
@@ -325,6 +431,8 @@ void main() {
     expect(activity, contains('com.reelback.app/home_widget'));
     expect(activity, contains('ReelbackWidgetProvider.writeSnapshot'));
     expect(activity, contains('ReelbackWidgetProvider.updateAllWidgets'));
+    expect(activity, contains('consumeLaunchTarget'));
+    expect(activity, contains('captureLaunchRoute'));
 
     final provider = File(
       'android/app/src/main/kotlin/com/reelback/app/widget/ReelbackWidgetProvider.kt',
@@ -335,6 +443,20 @@ void main() {
     expect(provider, contains('MODE_NEXT'));
     expect(provider, contains('MODE_TONIGHT'));
     expect(provider, contains('MODE_RANDOM'));
+    expect(provider, contains('MODE_COMING'));
     expect(provider, contains('MODE_SMART'));
+    expect(provider, contains('STYLE_DARK'));
+    expect(provider, contains('STYLE_BLACK'));
+    expect(provider, contains('STYLE_LIGHT'));
+    expect(provider, contains('EXTRA_OPEN_ROUTE'));
+    expect(provider, contains('/title/'));
+
+    final configure = File(
+      'android/app/src/main/res/layout/reelback_widget_configure.xml',
+    ).readAsStringSync();
+    expect(configure, contains('widget_config_mode_coming'));
+    expect(configure, contains('widget_config_styles'));
+    expect(configure, contains('widget_config_show_logo'));
+    expect(configure, contains('widget_config_show_subtitle'));
   });
 }

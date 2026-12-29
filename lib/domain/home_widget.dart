@@ -4,8 +4,8 @@ import 'models.dart';
 import 'tonight_pick.dart';
 import 'up_next.dart';
 
-/// Which of the three home-screen widget suggestions is being shown.
-enum HomeWidgetKind { nextEpisode, tonightPick, randomWatchlist }
+/// Which home-screen widget suggestion is being shown.
+enum HomeWidgetKind { nextEpisode, tonightPick, randomWatchlist, comingSoon }
 
 /// One suggestion stored on the Android side for the home-screen widget.
 class HomeWidgetSuggestion {
@@ -50,21 +50,27 @@ class HomeWidgetSnapshot {
     this.nextEpisode,
     this.tonightPick,
     this.randomWatchlist,
+    this.comingSoon,
   });
 
   final DateTime updatedAt;
   final HomeWidgetSuggestion? nextEpisode;
   final HomeWidgetSuggestion? tonightPick;
   final HomeWidgetSuggestion? randomWatchlist;
+  final HomeWidgetSuggestion? comingSoon;
 
   bool get isEmpty =>
-      nextEpisode == null && tonightPick == null && randomWatchlist == null;
+      nextEpisode == null &&
+      tonightPick == null &&
+      randomWatchlist == null &&
+      comingSoon == null;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'updatedAt': updatedAt.toUtc().toIso8601String(),
     'nextEpisode': nextEpisode?.toJson(),
     'tonightPick': tonightPick?.toJson(),
     'randomWatchlist': randomWatchlist?.toJson(),
+    'comingSoon': comingSoon?.toJson(),
   };
 }
 
@@ -76,6 +82,7 @@ class HomeWidgetSnapshot {
 ///   first, then the wider watchlist).
 /// - Random watchlist pick: any wanted title, avoiding Tonight's Pick when
 ///   there is more than one choice so the two widget modes feel distinct.
+/// - Coming soon: the first item in the Up Next release radar.
 HomeWidgetSnapshot buildHomeWidgetSnapshot(
   Iterable<LibraryEntry> entries, {
   DateTime? now,
@@ -111,11 +118,51 @@ HomeWidgetSnapshot buildHomeWidgetSnapshot(
     excludeKey: tonight?.entry.key,
   );
 
+  final comingSoonSuggestion = _comingSoonSuggestion(list, current);
+
   return HomeWidgetSnapshot(
     updatedAt: current,
     nextEpisode: nextEpisode,
     tonightPick: tonightSuggestion,
     randomWatchlist: randomSuggestion,
+    comingSoon: comingSoonSuggestion,
+  );
+}
+
+HomeWidgetSuggestion? _comingSoonSuggestion(
+  List<LibraryEntry> entries,
+  DateTime now,
+) {
+  final items = buildComingSoon(entries, now: now);
+  if (items.isEmpty) return null;
+  final item = items.first;
+  final entry = item.entry;
+  final bucket = comingSoonBucket(item, now: now);
+  final dateLabel = item.date == null
+      ? null
+      : upNextDateLabel(item.airDate, now: now);
+  final parts = <String>[
+    item.label,
+    if (item.detail != null && item.detail!.trim().isNotEmpty)
+      item.detail!.trim(),
+    if (item.episodeName != null && item.episodeName!.trim().isNotEmpty)
+      item.episodeName!.trim(),
+    if (dateLabel != null && dateLabel.trim().isNotEmpty) dateLabel.trim(),
+  ];
+  final eyebrow = switch (bucket) {
+    ComingSoonBucket.outNow => 'Out now',
+    ComingSoonBucket.thisWeek => 'This week',
+    ComingSoonBucket.later || ComingSoonBucket.tba => 'Coming soon',
+  };
+  return HomeWidgetSuggestion(
+    kind: HomeWidgetKind.comingSoon,
+    eyebrow: eyebrow,
+    title: entry.title,
+    subtitle: parts.join(' · '),
+    mediaType: entry.mediaType,
+    tmdbId: entry.tmdbId,
+    posterPath: entry.posterPath,
+    releaseYear: entry.releaseYear,
   );
 }
 

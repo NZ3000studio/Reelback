@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:reelback/app.dart';
 import 'package:reelback/data/air_date_notifications.dart';
 import 'package:reelback/data/backup_service.dart';
 import 'package:reelback/data/db/app_database.dart';
@@ -9,6 +12,7 @@ import 'package:reelback/data/library_repository.dart';
 import 'package:reelback/data/settings_repository.dart';
 import 'package:reelback/domain/air_notifications.dart';
 import 'package:reelback/domain/models.dart';
+import 'package:reelback/state/deep_links.dart';
 import 'package:reelback/state/providers.dart';
 
 LibraryEntry _entry({
@@ -45,6 +49,8 @@ class _FakeNotifier implements AirDateNotifier {
   int permissionRequests = 0;
   int cancelCalls = 0;
   List<AirNotificationPlan>? synced;
+  final StreamController<String> taps = StreamController<String>.broadcast();
+  String? launchPayload;
 
   @override
   Future<bool> requestPermission() async {
@@ -61,6 +67,16 @@ class _FakeNotifier implements AirDateNotifier {
   @override
   Future<void> cancelAll() async {
     cancelCalls++;
+  }
+
+  @override
+  Stream<String> get tapPayloads => taps.stream;
+
+  @override
+  Future<String?> takeLaunchPayload() async {
+    final payload = launchPayload;
+    launchPayload = null;
+    return payload;
   }
 }
 
@@ -230,6 +246,43 @@ void main() {
         .replaceAll(',\n    "airDateNotifications": true', '');
     expect(backup.parseJson(oldBackup).settings.airDateNotifications, isFalse);
   });
+
+  testWidgets(
+    'notification taps and launch payloads route to the right title',
+    (tester) async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final fake = _FakeNotifier()..launchPayload = 'movie:603';
+      final routes = <String>[];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            airDateNotifierProvider.overrideWithValue(fake),
+            deepLinkNavigatorProvider.overrideWithValue((route) async {
+              routes.add(route);
+            }),
+          ],
+          child: const MaterialApp(
+            home: AirNotificationsHost(child: Scaffold(body: Text('App'))),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(routes, contains('/title/movie/603'));
+
+      fake.taps.add('tv:1399');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(routes, contains('/title/tv/1399'));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1));
+      await fake.taps.close();
+    },
+  );
 
   testWidgets(
     'enabling reminders asks permission, persists and syncs entries',

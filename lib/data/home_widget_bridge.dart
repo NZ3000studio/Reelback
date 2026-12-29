@@ -7,6 +7,9 @@ import '../domain/home_widget.dart';
 /// Pushes the widget snapshot to Android. Abstract so tests can replace it.
 abstract class HomeWidgetBridge {
   Future<void> update(HomeWidgetSnapshot snapshot);
+
+  /// Returns and clears the route from the most recent widget tap, if any.
+  Future<String?> consumeLaunchTarget();
 }
 
 /// Mirrors the snapshot into native SharedPreferences through MainActivity's
@@ -24,6 +27,17 @@ class PlatformHomeWidgetBridge implements HomeWidgetBridge {
     } catch (_) {
       // Home-screen widgets are optional; never break the app if the native
       // side is unavailable.
+    }
+  }
+
+  @override
+  Future<String?> consumeLaunchTarget() async {
+    try {
+      final route = await channel.invokeMethod<String>('consumeLaunchTarget');
+      if (route == null || route.trim().isEmpty) return null;
+      return route;
+    } catch (_) {
+      return null;
     }
   }
 }

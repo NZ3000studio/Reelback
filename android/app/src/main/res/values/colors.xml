@@ -3,8 +3,16 @@
     <color name="ic_launcher_background">#0E0F12</color>
     <color name="widget_background_color">#1B1E25</color>
     <color name="widget_outline_color">#2E323B</color>
+    <color name="widget_black_background_color">#000000</color>
+    <color name="widget_black_outline_color">#23252C</color>
+    <color name="widget_light_background_color">#F5F1E8</color>
+    <color name="widget_light_outline_color">#D9D2C4</color>
     <color name="widget_accent">#F2A65A</color>
     <color name="widget_accent_soft">#33F2A65A</color>
+    <color name="widget_accent_light">#9A4E0E</color>
+    <color name="widget_accent_soft_light">#33F2A65A</color>
     <color name="widget_text_primary">#F5F5F7</color>
     <color name="widget_text_muted">#A7A9B3</color>
+    <color name="widget_text_primary_light">#16181D</color>
+    <color name="widget_text_muted_light">#5E616B</color>
 </resources>

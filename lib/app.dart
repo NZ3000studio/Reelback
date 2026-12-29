@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +7,7 @@ import 'core/theme/app_theme.dart';
 import 'domain/air_notifications.dart';
 import 'domain/models.dart';
 import 'router/app_router.dart';
+import 'state/deep_links.dart';
 import 'state/home_widget_sync.dart';
 import 'state/providers.dart';
 
@@ -22,7 +25,7 @@ class ReelbackApp extends ConsumerWidget {
       theme: AppTheme.forMode(themeMode),
       routerConfig: router,
       builder: (context, child) => HomeWidgetHost(
-        child: _AirNotificationsHost(child: child ?? const SizedBox.shrink()),
+        child: AirNotificationsHost(child: child ?? const SizedBox.shrink()),
       ),
     );
   }
@@ -31,39 +34,68 @@ class ReelbackApp extends ConsumerWidget {
 /// Keeps scheduled air-date reminders in sync with the library and setting.
 /// Best-effort: notification/plugin failures are swallowed so the app always
 /// keeps working.
-class _AirNotificationsHost extends ConsumerStatefulWidget {
-  const _AirNotificationsHost({required this.child});
+class AirNotificationsHost extends ConsumerStatefulWidget {
+  const AirNotificationsHost({super.key, required this.child});
 
   final Widget child;
 
   @override
-  ConsumerState<_AirNotificationsHost> createState() =>
-      _AirNotificationsHostState();
+  ConsumerState<AirNotificationsHost> createState() =>
+      AirNotificationsHostState();
 }
 
-class _AirNotificationsHostState extends ConsumerState<_AirNotificationsHost>
+class AirNotificationsHostState extends ConsumerState<AirNotificationsHost>
     with WidgetsBindingObserver {
   bool _syncing = false;
   bool _dirty = false;
+  StreamSubscription<String>? _tapSubscription;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    try {
+      _tapSubscription = ref
+          .read(airDateNotifierProvider)
+          .tapPayloads
+          .listen((payload) => unawaited(openDeepLink(ref, payload)));
+    } catch (_) {
+      // Notification taps are optional.
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _sync();
+      if (!mounted) return;
+      _sync();
+      unawaited(_consumeLaunchPayload());
     });
   }
 
   @override
   void dispose() {
+    unawaited(_tapSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) _sync();
+    if (state == AppLifecycleState.resumed && mounted) {
+      _sync();
+      unawaited(_consumeLaunchPayload());
+    }
+  }
+
+  Future<void> _consumeLaunchPayload() async {
+    try {
+      final payload = await ref
+          .read(airDateNotifierProvider)
+          .takeLaunchPayload();
+      if (!mounted) return;
+      if (payload != null && payload.trim().isNotEmpty) {
+        unawaited(openDeepLink(ref, payload));
+      }
+    } catch (_) {
+      // A launch payload failure must never block startup.
+    }
   }
 
   Future<void> _sync() async {

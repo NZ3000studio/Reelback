@@ -2,7 +2,7 @@ name: reelback
 description: "Reelback — every movie and show you've ever watched, in one place."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 1.8.2+16
+version: 1.8.3+17
 
 environment:
   sdk: ^3.12.2

@@ -1,14 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_title">Reelback pick</string>
-    <string name="widget_description">See Tonight\'s Pick, your next episode or a random watchlist title.</string>
+    <string name="widget_description">See Tonight\'s Pick, your next episode, a random watchlist title or what\'s coming soon.</string>
     <string name="widget_config_title">Reelback widget</string>
-    <string name="widget_config_subtitle">Choose what this widget shows on your home screen. You can change it again by dragging the widget onto the edit control.</string>
+    <string name="widget_config_subtitle">Each widget keeps its own mode, appearance and tap target. You can change it again by dragging the widget onto the edit control.</string>
+    <string name="widget_config_section_show">Show</string>
+    <string name="widget_config_section_appearance">Appearance</string>
+    <string name="widget_config_section_options">Options</string>
     <string name="widget_mode_smart">Smart (Recommended)</string>
     <string name="widget_mode_next">Next episode</string>
     <string name="widget_mode_tonight">Tonight\'s Pick</string>
     <string name="widget_mode_random">Random watchlist pick</string>
-    <string name="widget_config_smart_hint">Smart shows your next episode when a show is in progress, otherwise Tonight\'s Pick from your watchlist.</string>
+    <string name="widget_mode_coming">Coming soon</string>
+    <string name="widget_style_dark">Dark</string>
+    <string name="widget_style_black">True black</string>
+    <string name="widget_style_light">Light</string>
+    <string name="widget_config_show_logo">Show app icon</string>
+    <string name="widget_config_show_subtitle">Show details line</string>
+    <string name="widget_config_smart_hint">Smart shows your next episode when a show is in progress, otherwise Tonight\'s Pick, a random watchlist pick or Coming soon.</string>
+    <string name="widget_config_style_hint">Tap the widget to open its suggested title, or the relevant Reelback tab when it has nothing to show.</string>
     <string name="widget_done">Done</string>
     <string name="widget_cancel">Cancel</string>
     <string name="widget_empty_generic_eyebrow">Reelback</string>
@@ -21,4 +31,7 @@
     <string name="widget_empty_random_eyebrow">From your watchlist</string>
     <string name="widget_empty_random_title">Watchlist is empty</string>
     <string name="widget_empty_random_subtitle">Add something to your watchlist in Reelback.</string>
+    <string name="widget_empty_coming_eyebrow">Coming soon</string>
+    <string name="widget_empty_coming_title">Nothing upcoming</string>
+    <string name="widget_empty_coming_subtitle">Add upcoming titles or track a show in Reelback.</string>
 </resources>

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -18,6 +20,12 @@ abstract class AirDateNotifier {
 
   /// Cancels every pending reminder (used when notifications are turned off).
   Future<void> cancelAll();
+
+  /// Payloads from reminders tapped while the app is running.
+  Stream<String> get tapPayloads;
+
+  /// Returns the payload that launched the app from a notification tap, once.
+  Future<String?> takeLaunchPayload();
 }
 
 class LocalAirDateNotifier implements AirDateNotifier {
@@ -45,10 +53,24 @@ class LocalAirDateNotifier implements AirDateNotifier {
 
   final FlutterLocalNotificationsPlugin _plugin;
   final DateTime Function() _now;
-  bool _initialized = false;
+  final StreamController<String> _taps = StreamController<String>.broadcast();
+  Future<void>? _initializing;
+  bool _launchPayloadRead = false;
+
+  @override
+  Stream<String> get tapPayloads => _taps.stream;
 
   Future<void> _ensureInitialized() async {
-    if (_initialized) return;
+    try {
+      await (_initializing ??= _initialize());
+    } catch (_) {
+      // Let a later resume or notification sync retry initialization.
+      _initializing = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _initialize() async {
     tz_data.initializeTimeZones();
     try {
       final info = await FlutterTimezone.getLocalTimezone();
@@ -60,8 +82,30 @@ class LocalAirDateNotifier implements AirDateNotifier {
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('ic_stat_reelback'),
       ),
+      onDidReceiveNotificationResponse: (response) {
+        final payload = response.payload;
+        if (payload != null && payload.trim().isNotEmpty) {
+          _taps.add(payload);
+        }
+      },
     );
-    _initialized = true;
+  }
+
+  @override
+  Future<String?> takeLaunchPayload() async {
+    try {
+      await _ensureInitialized();
+      if (_launchPayloadRead) return null;
+      _launchPayloadRead = true;
+      final details = await _plugin.getNotificationAppLaunchDetails();
+      if (details?.didNotificationLaunchApp ?? false) {
+        final payload = details?.notificationResponse?.payload;
+        if (payload != null && payload.trim().isNotEmpty) return payload;
+      }
+    } catch (_) {
+      // A plugin failure must never block app startup.
+    }
+    return null;
   }
 
   @override

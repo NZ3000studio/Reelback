@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/home_widget.dart';
 import '../domain/models.dart';
+import 'deep_links.dart';
 import 'providers.dart';
 
 /// Keeps the Android home-screen widget snapshot in sync with the library.
@@ -22,6 +23,7 @@ class HomeWidgetHost extends ConsumerStatefulWidget {
 class _HomeWidgetHostState extends ConsumerState<HomeWidgetHost>
     with WidgetsBindingObserver {
   bool _syncing = false;
+  bool _consumingTarget = false;
   String? _lastPayload;
   List<LibraryEntry>? _pending;
 
@@ -30,7 +32,9 @@ class _HomeWidgetHostState extends ConsumerState<HomeWidgetHost>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_syncFromRepository());
+      if (!mounted) return;
+      unawaited(_syncFromRepository());
+      unawaited(_consumeLaunchTarget());
     });
   }
 
@@ -44,6 +48,25 @@ class _HomeWidgetHostState extends ConsumerState<HomeWidgetHost>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       unawaited(_syncFromRepository());
+      unawaited(_consumeLaunchTarget());
+    }
+  }
+
+  Future<void> _consumeLaunchTarget() async {
+    if (_consumingTarget) return;
+    _consumingTarget = true;
+    try {
+      final route = await ref
+          .read(homeWidgetBridgeProvider)
+          .consumeLaunchTarget();
+      if (!mounted) return;
+      if (route != null && route.trim().isNotEmpty) {
+        unawaited(openDeepLink(ref, route));
+      }
+    } catch (_) {
+      // A widget tap must never break the app.
+    } finally {
+      _consumingTarget = false;
     }
   }
 
