@@ -101,6 +101,58 @@
             android:layout_marginTop="20dp"
             android:fontFamily="sans-serif-medium"
             android:letterSpacing="0.08"
+            android:text="@string/widget_config_section_size"
+            android:textAllCaps="true"
+            android:textColor="@color/widget_accent"
+            android:textSize="12sp" />
+
+        <RadioGroup
+            android:id="@+id/widget_config_layouts"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/widget_config_layout_auto"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:checked="true"
+                android:text="@string/widget_layout_auto"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="16sp" />
+
+            <RadioButton
+                android:id="@+id/widget_config_layout_compact"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="@string/widget_layout_compact"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="16sp" />
+
+            <RadioButton
+                android:id="@+id/widget_config_layout_standard"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="@string/widget_layout_standard"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="16sp" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/widget_config_size_hint"
+            android:textColor="@color/widget_text_muted"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.08"
             android:text="@string/widget_config_section_appearance"
             android:textAllCaps="true"
             android:textColor="@color/widget_accent"

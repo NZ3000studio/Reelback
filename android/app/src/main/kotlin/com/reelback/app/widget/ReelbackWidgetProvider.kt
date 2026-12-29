@@ -55,6 +55,7 @@ class ReelbackWidgetProvider : AppWidgetProvider() {
         for (widgetId in appWidgetIds) {
             editor.remove(modeKey(widgetId))
             editor.remove(styleKey(widgetId))
+            editor.remove(layoutKey(widgetId))
             editor.remove(logoKey(widgetId))
             editor.remove(subtitleKey(widgetId))
         }
@@ -72,11 +73,22 @@ class ReelbackWidgetProvider : AppWidgetProvider() {
         const val STYLE_DARK = "dark"
         const val STYLE_BLACK = "black"
         const val STYLE_LIGHT = "light"
+        const val LAYOUT_AUTO = "auto"
+        const val LAYOUT_COMPACT = "compact"
+        const val LAYOUT_STANDARD = "standard"
         const val ACTION_OPEN_FROM_WIDGET = "com.reelback.app.OPEN_FROM_WIDGET"
         const val EXTRA_OPEN_ROUTE = "com.reelback.app.EXTRA_OPEN_ROUTE"
 
+        private const val DEFAULT_WIDTH_DP = 250
+        private const val DEFAULT_HEIGHT_DP = 110
+        private const val COMPACT_HEIGHT_DP = 72
+        private const val NARROW_WIDTH_DP = 150
+        private const val DETAILS_MIN_HEIGHT_DP = 92
+        private const val COMPACT_ICON_MIN_WIDTH_DP = 150
+
         fun modeKey(widgetId: Int): String = "mode_$widgetId"
         fun styleKey(widgetId: Int): String = "style_$widgetId"
+        fun layoutKey(widgetId: Int): String = "layout_$widgetId"
         fun logoKey(widgetId: Int): String = "logo_$widgetId"
         fun subtitleKey(widgetId: Int): String = "subtitle_$widgetId"
 
@@ -116,35 +128,89 @@ class ReelbackWidgetProvider : AppWidgetProvider() {
             val coming = suggestion(root, "comingSoon")
             val mode = prefs.getString(modeKey(widgetId), MODE_SMART) ?: MODE_SMART
             val style = prefs.getString(styleKey(widgetId), STYLE_DARK) ?: STYLE_DARK
+            val layout = prefs.getString(layoutKey(widgetId), LAYOUT_AUTO) ?: LAYOUT_AUTO
             val showLogo = prefs.getBoolean(logoKey(widgetId), true)
             val showSubtitle = prefs.getBoolean(subtitleKey(widgetId), true)
             val display = resolveDisplay(context, mode, next, tonight, random, coming)
 
-            val views = RemoteViews(context.packageName, R.layout.reelback_widget)
-            applyStyle(context, views, style)
-            views.setTextViewText(R.id.widget_eyebrow, display.eyebrow)
+            val options = manager.getAppWidgetOptions(widgetId)
+            val widthDp = options.getInt(
+                AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
+                DEFAULT_WIDTH_DP,
+            )
+            val heightDp = options.getInt(
+                AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
+                DEFAULT_HEIGHT_DP,
+            )
+            val compact = layout == LAYOUT_COMPACT || heightDp < COMPACT_HEIGHT_DP
+            val density = context.resources.displayMetrics.density
+            fun dp(value: Int): Int = (value * density).toInt()
+
+            val views = RemoteViews(
+                context.packageName,
+                if (compact) R.layout.reelback_widget_compact else R.layout.reelback_widget,
+            )
+            applyStyle(context, views, style, compact)
             views.setTextViewText(R.id.widget_title, display.title)
-            views.setTextViewText(R.id.widget_subtitle, display.subtitle)
             views.setContentDescription(
                 R.id.widget_root,
                 "${display.eyebrow}: ${display.title}. ${display.subtitle}",
             )
-            views.setViewVisibility(
-                R.id.widget_icon,
-                if (showLogo) View.VISIBLE else View.GONE,
-            )
-            val density = context.resources.displayMetrics.density
-            views.setViewPadding(
-                R.id.widget_text,
-                if (showLogo) (12 * density).toInt() else 0,
-                0,
-                0,
-                0,
-            )
-            views.setViewVisibility(
-                R.id.widget_subtitle,
-                if (showSubtitle) View.VISIBLE else View.GONE,
-            )
+
+            if (compact) {
+                val iconVisible = showLogo && widthDp >= COMPACT_ICON_MIN_WIDTH_DP
+                views.setViewVisibility(
+                    R.id.widget_icon,
+                    if (iconVisible) View.VISIBLE else View.GONE,
+                )
+                views.setViewPadding(
+                    R.id.widget_root,
+                    dp(12),
+                    dp(8),
+                    dp(12),
+                    dp(8),
+                )
+                views.setViewPadding(
+                    R.id.widget_title,
+                    if (iconVisible) dp(8) else 0,
+                    0,
+                    0,
+                    0,
+                )
+            } else {
+                val narrow = widthDp < NARROW_WIDTH_DP
+                val showDetails = showSubtitle && heightDp >= DETAILS_MIN_HEIGHT_DP
+                val iconVisible = showLogo && !narrow
+                val paddingDp = if (narrow) 10 else if (heightDp < DETAILS_MIN_HEIGHT_DP) 12 else 16
+                views.setViewPadding(
+                    R.id.widget_root,
+                    dp(paddingDp),
+                    dp(paddingDp),
+                    dp(paddingDp),
+                    dp(paddingDp),
+                )
+                views.setTextViewText(R.id.widget_eyebrow, display.eyebrow)
+                views.setViewVisibility(
+                    R.id.widget_eyebrow,
+                    if (heightDp >= DETAILS_MIN_HEIGHT_DP) View.VISIBLE else View.GONE,
+                )
+                views.setViewVisibility(
+                    R.id.widget_icon,
+                    if (iconVisible) View.VISIBLE else View.GONE,
+                )
+                views.setViewPadding(
+                    R.id.widget_text,
+                    if (iconVisible) dp(12) else 0,
+                    0,
+                    0,
+                    0,
+                )
+                views.setTextViewText(R.id.widget_subtitle, display.subtitle)
+                views.setViewVisibility(
+                    R.id.widget_subtitle,
+                    if (showDetails) View.VISIBLE else View.GONE,
+                )
+            }
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 action = ACTION_OPEN_FROM_WIDGET
@@ -258,6 +324,7 @@ class ReelbackWidgetProvider : AppWidgetProvider() {
             context: Context,
             views: RemoteViews,
             style: String,
+            compact: Boolean,
         ) {
             when (style) {
                 STYLE_BLACK -> {
@@ -271,18 +338,25 @@ class ReelbackWidgetProvider : AppWidgetProvider() {
                         "setBackgroundResource",
                         R.drawable.widget_icon_background,
                     )
-                    views.setTextColor(
-                        R.id.widget_eyebrow,
+                    views.setInt(
+                        R.id.widget_icon,
+                        "setColorFilter",
                         context.getColor(R.color.widget_accent),
                     )
                     views.setTextColor(
                         R.id.widget_title,
                         context.getColor(R.color.widget_text_primary),
                     )
-                    views.setTextColor(
-                        R.id.widget_subtitle,
-                        context.getColor(R.color.widget_text_muted),
-                    )
+                    if (!compact) {
+                        views.setTextColor(
+                            R.id.widget_eyebrow,
+                            context.getColor(R.color.widget_accent),
+                        )
+                        views.setTextColor(
+                            R.id.widget_subtitle,
+                            context.getColor(R.color.widget_text_muted),
+                        )
+                    }
                 }
                 STYLE_LIGHT -> {
                     views.setInt(
@@ -301,17 +375,19 @@ class ReelbackWidgetProvider : AppWidgetProvider() {
                         context.getColor(R.color.widget_accent_light),
                     )
                     views.setTextColor(
-                        R.id.widget_eyebrow,
-                        context.getColor(R.color.widget_accent_light),
-                    )
-                    views.setTextColor(
                         R.id.widget_title,
                         context.getColor(R.color.widget_text_primary_light),
                     )
-                    views.setTextColor(
-                        R.id.widget_subtitle,
-                        context.getColor(R.color.widget_text_muted_light),
-                    )
+                    if (!compact) {
+                        views.setTextColor(
+                            R.id.widget_eyebrow,
+                            context.getColor(R.color.widget_accent_light),
+                        )
+                        views.setTextColor(
+                            R.id.widget_subtitle,
+                            context.getColor(R.color.widget_text_muted_light),
+                        )
+                    }
                 }
                 else -> {
                     views.setInt(
@@ -324,18 +400,25 @@ class ReelbackWidgetProvider : AppWidgetProvider() {
                         "setBackgroundResource",
                         R.drawable.widget_icon_background,
                     )
-                    views.setTextColor(
-                        R.id.widget_eyebrow,
+                    views.setInt(
+                        R.id.widget_icon,
+                        "setColorFilter",
                         context.getColor(R.color.widget_accent),
                     )
                     views.setTextColor(
                         R.id.widget_title,
                         context.getColor(R.color.widget_text_primary),
                     )
-                    views.setTextColor(
-                        R.id.widget_subtitle,
-                        context.getColor(R.color.widget_text_muted),
-                    )
+                    if (!compact) {
+                        views.setTextColor(
+                            R.id.widget_eyebrow,
+                            context.getColor(R.color.widget_accent),
+                        )
+                        views.setTextColor(
+                            R.id.widget_subtitle,
+                            context.getColor(R.color.widget_text_muted),
+                        )
+                    }
                 }
             }
         }

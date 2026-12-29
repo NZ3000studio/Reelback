@@ -41,6 +41,19 @@ class ReelbackWidgetConfigureActivity : Activity() {
             },
         )
 
+        val currentLayout = prefs.getString(
+            ReelbackWidgetProvider.layoutKey(appWidgetId),
+            ReelbackWidgetProvider.LAYOUT_AUTO,
+        ) ?: ReelbackWidgetProvider.LAYOUT_AUTO
+        val layoutGroup = findViewById<RadioGroup>(R.id.widget_config_layouts)
+        layoutGroup.check(
+            when (currentLayout) {
+                ReelbackWidgetProvider.LAYOUT_COMPACT -> R.id.widget_config_layout_compact
+                ReelbackWidgetProvider.LAYOUT_STANDARD -> R.id.widget_config_layout_standard
+                else -> R.id.widget_config_layout_auto
+            },
+        )
+
         val currentStyle = prefs.getString(
             ReelbackWidgetProvider.styleKey(appWidgetId),
             ReelbackWidgetProvider.STYLE_DARK,
@@ -72,6 +85,11 @@ class ReelbackWidgetConfigureActivity : Activity() {
                 R.id.widget_config_mode_coming -> ReelbackWidgetProvider.MODE_COMING
                 else -> ReelbackWidgetProvider.MODE_SMART
             }
+            val layout = when (layoutGroup.checkedRadioButtonId) {
+                R.id.widget_config_layout_compact -> ReelbackWidgetProvider.LAYOUT_COMPACT
+                R.id.widget_config_layout_standard -> ReelbackWidgetProvider.LAYOUT_STANDARD
+                else -> ReelbackWidgetProvider.LAYOUT_AUTO
+            }
             val style = when (styleGroup.checkedRadioButtonId) {
                 R.id.widget_config_style_black -> ReelbackWidgetProvider.STYLE_BLACK
                 R.id.widget_config_style_light -> ReelbackWidgetProvider.STYLE_LIGHT
@@ -79,6 +97,7 @@ class ReelbackWidgetConfigureActivity : Activity() {
             }
             prefs.edit()
                 .putString(ReelbackWidgetProvider.modeKey(appWidgetId), mode)
+                .putString(ReelbackWidgetProvider.layoutKey(appWidgetId), layout)
                 .putString(ReelbackWidgetProvider.styleKey(appWidgetId), style)
                 .putBoolean(
                     ReelbackWidgetProvider.logoKey(appWidgetId),

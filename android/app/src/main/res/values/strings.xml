@@ -3,10 +3,15 @@
     <string name="widget_title">Reelback pick</string>
     <string name="widget_description">See Tonight\'s Pick, your next episode, a random watchlist title or what\'s coming soon.</string>
     <string name="widget_config_title">Reelback widget</string>
-    <string name="widget_config_subtitle">Each widget keeps its own mode, appearance and tap target. You can change it again by dragging the widget onto the edit control.</string>
+    <string name="widget_config_subtitle">Each widget keeps its own mode, size layout, appearance and tap target. Resize it on your home screen with its drag handles, or drag it onto the edit control to change these options.</string>
     <string name="widget_config_section_show">Show</string>
+    <string name="widget_config_section_size">Size &amp; layout</string>
     <string name="widget_config_section_appearance">Appearance</string>
     <string name="widget_config_section_options">Options</string>
+    <string name="widget_layout_auto">Auto (fits the widget size)</string>
+    <string name="widget_layout_compact">Compact (single-line title)</string>
+    <string name="widget_layout_standard">Standard (full card)</string>
+    <string name="widget_config_size_hint">Resize the widget directly on your home screen using its corner handles — from 2 × 1 up to any larger size. Auto switches between compact and full layouts; Compact always shows a single-line title.</string>
     <string name="widget_mode_smart">Smart (Recommended)</string>
     <string name="widget_mode_next">Next episode</string>
     <string name="widget_mode_tonight">Tonight\'s Pick</string>

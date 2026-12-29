@@ -408,11 +408,17 @@ void main() {
       ),
     );
     expect(info, contains('@layout/reelback_widget'));
-    expect(info, contains('android:targetCellWidth="4"'));
+    expect(info, contains('android:targetCellWidth="3"'));
     expect(info, contains('android:targetCellHeight="2"'));
+    expect(info, contains('android:minWidth="110dp"'));
+    expect(info, contains('android:minHeight="40dp"'));
+    expect(info, contains('android:minResizeWidth="110dp"'));
+    expect(info, contains('android:minResizeHeight="40dp"'));
+    expect(info, contains('android:resizeMode="horizontal|vertical"'));
 
     for (final path in <String>[
       'android/app/src/main/res/layout/reelback_widget.xml',
+      'android/app/src/main/res/layout/reelback_widget_compact.xml',
       'android/app/src/main/res/layout/reelback_widget_configure.xml',
       'android/app/src/main/res/drawable/widget_background.xml',
       'android/app/src/main/res/drawable/widget_icon_background.xml',
@@ -448,14 +454,32 @@ void main() {
     expect(provider, contains('STYLE_DARK'));
     expect(provider, contains('STYLE_BLACK'));
     expect(provider, contains('STYLE_LIGHT'));
+    expect(provider, contains('LAYOUT_AUTO'));
+    expect(provider, contains('LAYOUT_COMPACT'));
+    expect(provider, contains('LAYOUT_STANDARD'));
+    expect(provider, contains('OPTION_APPWIDGET_MIN_WIDTH'));
+    expect(provider, contains('OPTION_APPWIDGET_MIN_HEIGHT'));
+    expect(provider, contains('reelback_widget_compact'));
     expect(provider, contains('EXTRA_OPEN_ROUTE'));
     expect(provider, contains('/title/'));
+
+    final compact = File(
+      'android/app/src/main/res/layout/reelback_widget_compact.xml',
+    ).readAsStringSync();
+    expect(compact, contains('widget_root'));
+    expect(compact, contains('widget_icon'));
+    expect(compact, contains('widget_title'));
+    expect(compact, contains('android:maxLines="1"'));
 
     final configure = File(
       'android/app/src/main/res/layout/reelback_widget_configure.xml',
     ).readAsStringSync();
     expect(configure, contains('widget_config_mode_coming'));
     expect(configure, contains('widget_config_styles'));
+    expect(configure, contains('widget_config_layouts'));
+    expect(configure, contains('widget_config_layout_auto'));
+    expect(configure, contains('widget_config_layout_compact'));
+    expect(configure, contains('widget_config_layout_standard'));
     expect(configure, contains('widget_config_show_logo'));
     expect(configure, contains('widget_config_show_subtitle'));
   });
